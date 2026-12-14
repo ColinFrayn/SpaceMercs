@@ -518,23 +518,28 @@ namespace SpaceMercs {
                 // Get all currently unresearchable techs
                 HashSet<IResearchable> oldUnresearchable = PlayerTeam!.UnresearchableItems.ToHashSet();
 
+                int previousUtilitySlots = MaxUtilitySlots;
                 Level++;
                 PointsToSpend++;
                 AddUtilitySkill(UtilitySkill.Unspent);
-                showMessage($"Congratulations! Soldier {Name} has reached level {Level}", null);
+                string msg = $"Congratulations! Soldier {Name} has reached level {Level}";
+                if (MaxUtilitySlots > previousUtilitySlots) {
+                    msg += $"\n{Name} has unlocked a new utility slot and can now equip {MaxUtilitySlots} items.";
+                }
+                showMessage(msg, null);
 
                 // See if we can now research any of the previously unresearchable techs. If so then announce it.
                 IEnumerable<IResearchable> newResearchable = oldUnresearchable.Except(PlayerTeam!.UnresearchableItems);
 
                 if (newResearchable.Any()) {
-                    string msg = $"Human scientists have made technological advances.\n";
+                    string researchMsg = $"Human scientists have made technological advances.\n";
                     if (newResearchable.OfType<BaseItemType>().Any()) {
-                        msg += $"The following new research is now available:\n{String.Join("\n", newResearchable.OfType<BaseItemType>().Select(it => it.Name))}\n";
+                        researchMsg += $"The following new research is now available:\n{String.Join("\n", newResearchable.OfType<BaseItemType>().Select(it => it.Name))}\n";
                     }
                     if (newResearchable.OfType<MaterialType>().Any()) {
-                        msg += $"The following new materials have been discovered:\n{String.Join("\n", newResearchable.OfType<MaterialType>().Select(it => it.Name))}";
+                        researchMsg += $"The following new materials have been discovered:\n{String.Join("\n", newResearchable.OfType<MaterialType>().Select(it => it.Name))}";
                     }
-                    showMessage(msg, null);
+                    showMessage(researchMsg, null);
                 }
             }
         }
@@ -2026,7 +2031,7 @@ namespace SpaceMercs {
                 Vector4 frame = locked
                     ? new Vector4(0.28f, 0.28f, 0.28f, 0.45f)
                     : new Vector4(0.55f, 0.55f, 0.55f, 0.95f);
-                if (i == hoverIndex && eq is not null && eq.Recharge == 0) frame = new Vector4(0.2f, 1f, 0.4f, 1f);
+                bool showHover = i == hoverIndex && eq is not null && eq.Recharge == 0;
                 DrawPanelQuad(prog, x, y, size, size, fill, false, default);
                 if (eq is not null && eq.BaseType.TextureX >= 0 && eq.BaseType.TextureY >= 0) {
                     bool ready = eq.Recharge == 0 && Stamina >= eq.BaseType.StaminaCost;
@@ -2037,8 +2042,19 @@ namespace SpaceMercs {
                         DrawPanelQuad(prog, x + (size * 0.7f), y, size * 0.3f, size * 0.3f, new Vector4(1f, 1f, 1f, 1f), true, overlay);
                     }
                 }
-                DrawPanelFrame(prog, x, y, size, frame);
+                if (showHover) DrawUtilityHoverBand(prog, x, y, size);
+                else DrawPanelFrame(prog, x, y, size, frame);
             }
+        }
+        private static void DrawUtilityHoverBand(ShaderProgram prog, float x, float y, float size) {
+            const float pad = 0.003f;
+            float band = size + (pad * 2f);
+            prog.SetUniform("textureEnabled", false);
+            prog.SetUniform("lightEnabled", false);
+            prog.SetUniform("flatColour", new Vector4(0.15f, 1f, 0.35f, 1f));
+            prog.SetUniform("model", Matrix4.CreateScale(band, band, 1f) * Matrix4.CreateTranslation(x - pad, y - pad, 0.04f));
+            GL.UseProgram(prog.ShaderProgramHandle);
+            SquareRing.Flat.BindAndDraw();
         }
         private static void DrawPanelQuad(ShaderProgram prog, float x, float y, float w, float h, Vector4 colour, bool textured, TexSpecs tex) {
             prog.SetUniform("lightEnabled", false);

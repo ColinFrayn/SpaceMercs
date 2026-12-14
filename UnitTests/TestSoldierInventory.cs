@@ -677,6 +677,33 @@ namespace UnitTests {
         #region Utility slots
 
         [Test]
+        public void CheckForLevelUp_AnnouncesNewUtilitySlot() {
+            Team team = TestUtils.TestTeam();
+            Soldier s = MakeSoldier(level: 4);
+            team.AddSoldier(s);
+            s.AddExperience(s.ExperienceRequiredToReachNextLevel());
+            string? msg = null;
+            s.CheckForLevelUp((text, _) => msg = text);
+            Assert.AreEqual(5, s.Level);
+            Assert.AreEqual(2, s.MaxUtilitySlots);
+            Assert.That(msg, Does.Contain("unlocked a new utility slot"));
+            Assert.That(msg, Does.Contain("equip 2"));
+        }
+
+        [Test]
+        public void CheckForLevelUp_NoUtilitySlotAnnouncementWhenCountUnchanged() {
+            Team team = TestUtils.TestTeam();
+            Soldier s = MakeSoldier(level: 5);
+            team.AddSoldier(s);
+            s.AddExperience(s.ExperienceRequiredToReachNextLevel());
+            string? msg = null;
+            s.CheckForLevelUp((text, _) => msg = text);
+            Assert.AreEqual(6, s.Level);
+            Assert.AreEqual(2, s.MaxUtilitySlots);
+            Assert.That(msg, Does.Not.Contain("utility slot"));
+        }
+
+        [Test]
         public void UtilitySlotAt_HitsIconCentresInsideExpandedPanel() {
             Soldier s = MakeSoldier();
             Assert.True(s.TryGetUtilityIconRect(0, out float x0, out float y, out float size));
