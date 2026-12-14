@@ -1321,11 +1321,21 @@ namespace SpaceMercs {
             return ar?.Type?.Size ?? 0; // Upgrade points spent
         }
         public bool HasItem(IItem it) {
-            return Inventory.Contains(it);
+            return CountItem(it) > 0;
         }
         public int CountItem(IItem it) {
-            if (!Inventory.Contains(it)) return 0;
-            return InventoryGrouped[it];
+            int n = Inventory.Contains(it) ? InventoryGrouped[it] : 0;
+            foreach (Equipment? util in _utilitySlots) {
+                if (util is not null && util.Equals(it)) n++;
+            }
+            return n;
+        }
+        public int CountUtilityLoadout(IItem it) {
+            int n = 0;
+            foreach (IItem? wanted in _utilityLoadout) {
+                if (wanted is not null && wanted.Equals(it)) n++;
+            }
+            return n;
         }
         public int AddLoadout(IItem it) {
             if (_loadout.TryGetValue(it, out int q)) {
@@ -1365,17 +1375,49 @@ namespace SpaceMercs {
         }
         public void SetLoadout() {
             if (PlayerTeam is null) return;
+            UnequipUtilitySlots();
             // Drop excess that isn't required.
             Dictionary<IItem, int> inv = new Dictionary<IItem, int>(InventoryGrouped);
             foreach ((IItem it, int quantity) in inv) {
-                if (!_loadout.ContainsKey(it)) DropAll(it);
-                else {
-                    int drop = quantity - _loadout[it];
-                    if (drop > 0) DropItem(it, drop);                    
-                }
+                int keep = (_loadout.TryGetValue(it, out int lo) ? lo : 0) + CountUtilityLoadout(it);
+                int drop = quantity - keep;
+                if (drop > 0) DropItem(it, drop);
             }
             // In case there are any items that we don't have enough of, set the loadout
             Refill();
+            RestoreUtilitySlotsFromLoadout();
+        }
+        private void UnequipUtilitySlots() {
+            for (int i = 0; i < UtilitySlotCount; i++) {
+                if (_utilitySlots[i] is not Equipment util) continue;
+                _utilitySlots[i] = null;
+                AddItem(util);
+            }
+        }
+        private void RestoreUtilitySlotsFromLoadout() {
+            int max = MaxUtilitySlots;
+            for (int i = 0; i < max; i++) {
+                if (_utilityLoadout[i] is not IItem wanted) continue;
+                if (!TryTakeItemForUtilitySlot(wanted, out Equipment? eq) || eq is null) continue;
+                if (Inventory.Contains(eq)) Inventory.Remove(eq);
+                _utilitySlots[i] = eq;
+            }
+            CalculateMaxStats();
+        }
+        private bool TryTakeItemForUtilitySlot(IItem wanted, out Equipment? eq) {
+            eq = Inventory.OfType<Equipment>().FirstOrDefault(e => e.Equals(wanted))
+                ?? Inventory.OfType<Equipment>().FirstOrDefault(e => SameUtilityKind(wanted, e));
+            if (eq is not null) return true;
+            if (PlayerTeam is null) return false;
+            if (!PlayerTeam.Inventory.TryGetValue(wanted, out int avail) || avail < 1) return false;
+            PlayerTeam.RemoveItemFromStores(wanted, 1);
+            AddItem(wanted, 1);
+            eq = Inventory.OfType<Equipment>().FirstOrDefault(e => e.Equals(wanted))
+                ?? Inventory.OfType<Equipment>().FirstOrDefault(e => SameUtilityKind(wanted, e));
+            return eq is not null;
+        }
+        private static bool SameUtilityKind(IItem wanted, Equipment eq) {
+            return wanted is Equipment w && w.BaseType == eq.BaseType;
         }
         public IEquippable? GetEquippedItemByName(string strName) {
             foreach (Armour ar in EquippedArmour) {

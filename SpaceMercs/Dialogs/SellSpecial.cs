@@ -30,10 +30,9 @@
                     if (s.aoLocation == _colony.Location) {
                         foreach ((IItem it, int quantity) in s.InventoryGrouped) {
                             int invQ = quantity;
-                            if (s.Loadout.TryGetValue(it, out int loq)) {
-                                invQ -= loq;
-                                if (invQ <= 0) continue;
-                            }
+                            if (s.Loadout.TryGetValue(it, out int loq)) invQ -= loq;
+                            invQ -= s.CountUtilityLoadout(it);
+                            if (invQ <= 0) continue;
                             if (inv.ContainsKey(it)) {
                                 inv[it] += invQ;
                             }
@@ -70,10 +69,9 @@
                         foreach ((IItem it, int quantity) in sinv) {
                             if (!ItemIsIncluded(it, maxLevel)) continue;
                             int invQ = quantity;
-                            if (s.Loadout.TryGetValue(it, out int loq)) {
-                                invQ -= loq;
-                                if (invQ <= 0) continue;                                
-                            }
+                            if (s.Loadout.TryGetValue(it, out int loq)) invQ -= loq;
+                            invQ -= s.CountUtilityLoadout(it);
+                            if (invQ <= 0) continue;
                             // Sell here
                             s.DestroyItem(it, invQ);
                         }
