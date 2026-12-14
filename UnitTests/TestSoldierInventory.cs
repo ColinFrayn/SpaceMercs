@@ -49,7 +49,7 @@ namespace UnitTests {
         }
 
         private static void UseReadyItem(Soldier s, ItemType type) {
-            Equipment eq = s.InventoryGrouped.Keys.OfType<Equipment>().First(e => e.BaseType == type && e.Recharge == 0);
+            Equipment eq = s.UtilitySlots.OfType<Equipment>().First(e => e.BaseType == type && e.Recharge == 0);
             s.UseItem(eq);
         }
 
@@ -65,7 +65,37 @@ namespace UnitTests {
                 if (eq.Recharge > 0) recharging += kvp.Value;
                 else ready += kvp.Value;
             }
+            foreach (Equipment? util in s.UtilitySlots) {
+                if (util is null || util.BaseType != type) continue;
+                stacks++;
+                if (util.Recharge > 0) recharging++;
+                else ready++;
+            }
             return (stacks, ready, recharging);
+        }
+
+        private static Equipment EquipFromInventory(Soldier s, ItemType type) {
+            Equipment eq = s.InventoryGrouped.Keys.OfType<Equipment>().First(e => e.BaseType == type);
+            Assert.True(s.Equip(eq));
+            return eq;
+        }
+
+        private static ItemType MakeSkillGatedItem() {
+            XmlDocument xml = new XmlDocument();
+            xml.LoadXml("""
+                <ItemType Name="Test Lockpick">
+                  <Mass>0.1</Mass>
+                  <Cost>1</Cost>
+                  <Desc>Test</Desc>
+                  <ItemEffect Name="Pick">
+                    <Skill Required="true">Engineer</Skill>
+                    <Effect>
+                      <Damage Type="Physical">0</Damage>
+                    </Effect>
+                  </ItemEffect>
+                </ItemType>
+                """);
+            return new ItemType(xml.DocumentElement!);
         }
 
         #region Adding and stacking
@@ -145,8 +175,10 @@ namespace UnitTests {
             Soldier s = MakeSoldier();
             s.AddItem(new Equipment(medikit));
             s.AddItem(new Equipment(medikit));
+            EquipFromInventory(s, medikit);
             UseReadyItem(s, medikit);
             Assert.AreEqual(1, s.CountItem(new Equipment(medikit)));
+            Assert.IsNull(s.UtilitySlots[0]);
             Assert.AreEqual(0, CountByRecharge(s, medikit).Recharging);
         }
 
@@ -154,64 +186,64 @@ namespace UnitTests {
         public void UseItem_SingleUseAddedWithCount_ConsumesOnlyOne() {
             Soldier s = MakeSoldier();
             s.AddItem(new Equipment(medikit), 2);
+            EquipFromInventory(s, medikit);
             UseReadyItem(s, medikit);
             Assert.AreEqual(1, s.CountItem(new Equipment(medikit)));
+            Assert.IsNull(s.UtilitySlots[0]);
         }
 
         [Test]
         public void UseItem_RechargeableTwoDistinctInstances_OnlyUsedInstanceRecharges() {
-            Soldier s = MakeSoldier();
-            Equipment a = new Equipment(medsystem);
-            Equipment b = new Equipment(medsystem);
-            s.AddItem(a);
-            s.AddItem(b);
+            Soldier s = MakeSoldier(level: 5);
+            s.AddItem(new Equipment(medsystem));
+            s.AddItem(new Equipment(medsystem));
+            EquipFromInventory(s, medsystem);
+            EquipFromInventory(s, medsystem);
             UseReadyItem(s, medsystem);
 
             (int stacks, int ready, int recharging) = CountByRecharge(s, medsystem);
             Assert.AreEqual(1, ready, "one medsystem should still be ready");
             Assert.AreEqual(1, recharging, "only the used medsystem should be recharging");
             Assert.AreEqual(2, stacks, "ready and recharging copies should be separate stacks");
-            Assert.AreEqual(medsystem.ItemEffect!.Recharge, s.InventoryGrouped.Keys.OfType<Equipment>().Single(e => e.BaseType == medsystem && e.Recharge > 0).Recharge);
+            Assert.AreEqual(medsystem.ItemEffect!.Recharge, s.UtilitySlots.OfType<Equipment>().Single(e => e.Recharge > 0).Recharge);
         }
 
         [Test]
         public void UseItem_RechargeableAddedWithCount_OnlyOneRecharges() {
             Soldier s = MakeSoldier();
-            Equipment eq = new Equipment(medsystem);
-            s.AddItem(eq, 2);
+            s.AddItem(new Equipment(medsystem), 2);
+            EquipFromInventory(s, medsystem);
             UseReadyItem(s, medsystem);
 
             (int stacks, int ready, int recharging) = CountByRecharge(s, medsystem);
-            Assert.AreEqual(1, ready, "one copy should still be ready");
-            Assert.AreEqual(1, recharging, "only one copy should be recharging");
+            Assert.AreEqual(1, ready, "backpack copy should still be ready");
+            Assert.AreEqual(1, recharging, "only the slotted copy should be recharging");
             Assert.AreEqual(2, ready + recharging);
             Assert.AreEqual(2, stacks, "ready and recharging copies should be separate stacks");
         }
 
         [Test]
-        public void UseItem_UIGroupedKeyWithTwoDistinctInstances_LeavesOneReady() {
-            // Mirrors UseItem dialog: it binds the list row to InventoryGrouped.Keys, not a unique instance.
+        public void UseItem_BackpackCopy_IsIgnored() {
             Soldier s = MakeSoldier();
-            s.AddItem(new Equipment(medsystem));
-            s.AddItem(new Equipment(medsystem));
-            IItem groupedKey = s.InventoryGrouped.Keys.OfType<Equipment>().Single(e => e.BaseType == medsystem);
+            s.AddItem(new Equipment(medikit), 2);
+            IItem groupedKey = s.InventoryGrouped.Keys.OfType<Equipment>().Single(e => e.BaseType == medikit);
             s.UseItem((IEquippable)groupedKey);
-
-            (_, int ready, int recharging) = CountByRecharge(s, medsystem);
-            Assert.AreEqual(1, ready);
-            Assert.AreEqual(1, recharging);
+            Assert.AreEqual(2, s.CountItem(new Equipment(medikit)));
+            Assert.IsNull(s.UtilitySlots[0]);
         }
 
         [Test]
         public void EndOfTurn_TwoRechargingDistinctInstances_EachLosesOneCharge() {
-            Soldier s = MakeSoldier();
+            Soldier s = MakeSoldier(level: 5);
             s.AddItem(new Equipment(medsystem));
             s.AddItem(new Equipment(medsystem));
+            EquipFromInventory(s, medsystem);
+            EquipFromInventory(s, medsystem);
             UseReadyItem(s, medsystem);
             UseReadyItem(s, medsystem);
             int cooldown = medsystem.ItemEffect!.Recharge;
             EndTurn(s);
-            foreach (Equipment eq in s.InventoryGrouped.Keys.OfType<Equipment>().Where(e => e.BaseType == medsystem)) {
+            foreach (Equipment eq in s.UtilitySlots.OfType<Equipment>()) {
                 Assert.AreEqual(cooldown - 1, eq.Recharge);
             }
             Assert.AreEqual(2, CountByRecharge(s, medsystem).Recharging);
@@ -219,29 +251,33 @@ namespace UnitTests {
 
         [Test]
         public void EndOfTurn_RechargeableAddedWithCount_CooldownDropsByOneNotByStackSize() {
-            Soldier s = MakeSoldier();
+            Soldier s = MakeSoldier(level: 13);
             s.AddItem(new Equipment(medsystem), 3);
+            EquipFromInventory(s, medsystem);
+            EquipFromInventory(s, medsystem);
+            EquipFromInventory(s, medsystem);
             UseReadyItem(s, medsystem);
             UseReadyItem(s, medsystem);
             UseReadyItem(s, medsystem);
             int cooldown = medsystem.ItemEffect!.Recharge;
             EndTurn(s);
-            foreach (Equipment eq in s.InventoryGrouped.Keys.OfType<Equipment>().Where(e => e.BaseType == medsystem)) {
-                Assert.AreEqual(cooldown - 1, eq.Recharge, "a stack of 3 should not tick recharge three times in one turn");
+            foreach (Equipment eq in s.UtilitySlots.OfType<Equipment>()) {
+                Assert.AreEqual(cooldown - 1, eq.Recharge, "each slotted copy should tick once per turn");
             }
             (_, _, int recharging) = CountByRecharge(s, medsystem);
             Assert.AreEqual(3, recharging);
         }
 
         [Test]
-        public void StopMission_ClearsRechargeOnInventoryEquipment() {
+        public void StopMission_ClearsRechargeOnSlottedEquipment() {
             Soldier s = MakeSoldier();
             s.AddItem(new Equipment(medsystem));
+            EquipFromInventory(s, medsystem);
             UseReadyItem(s, medsystem);
             Assert.Greater(CountByRecharge(s, medsystem).Recharging, 0);
             s.StopMission();
             Assert.AreEqual(0, CountByRecharge(s, medsystem).Recharging);
-            Assert.AreEqual(0, s.InventoryGrouped.Keys.OfType<Equipment>().Single(e => e.BaseType == medsystem).Recharge);
+            Assert.AreEqual(0, s.UtilitySlots.OfType<Equipment>().Single(e => e.BaseType == medsystem).Recharge);
         }
 
         #endregion
@@ -569,6 +605,7 @@ namespace UnitTests {
             s.AddItem(new Equipment(medsystem));
             s.AddItem(new Equipment(medsystem));
             Soldier loaded = RoundTrip(s);
+            EquipFromInventory(loaded, medsystem);
             UseReadyItem(loaded, medsystem);
             (_, int ready, int recharging) = CountByRecharge(loaded, medsystem);
             Assert.AreEqual(1, ready, "after save/load, using one medsystem should leave the other ready");
@@ -628,6 +665,7 @@ namespace UnitTests {
             foreach (IItem it in st.Items()) {
                 s.AddItem(it, st.GetCount(it));
             }
+            EquipFromInventory(s, medsystem);
             UseReadyItem(s, medsystem);
             (_, int ready, int recharging) = CountByRecharge(s, medsystem);
             Assert.AreEqual(1, ready, "picking up a stacked stash item should still allow using one copy");
@@ -698,14 +736,38 @@ namespace UnitTests {
         }
 
         [Test]
-        public void GetUtilityItems_IncludesSlotAndBackpack() {
+        public void GetUtilityItems_IgnoresBackpackOnly() {
             Soldier s = MakeSoldier(level: 1);
             s.Equip(new Equipment(medikit));
             s.AddItem(new Equipment(grenade));
             List<Equipment> items = s.GetUtilityItems().ToList();
-            Assert.AreEqual(2, items.Count);
+            Assert.AreEqual(1, items.Count);
             Assert.AreEqual(medikit, items[0].BaseType);
-            Assert.AreEqual(grenade, items[1].BaseType);
+            Assert.True(s.HasUtilityItems());
+        }
+
+        [Test]
+        public void UseItem_BackpackMedikit_DoesNotConsume() {
+            Soldier s = MakeSoldier();
+            Equipment kit = new Equipment(medikit);
+            s.AddItem(kit);
+            s.UseItem(s.InventoryGrouped.Keys.OfType<Equipment>().Single());
+            Assert.AreEqual(1, s.CountItem(new Equipment(medikit)));
+            Assert.IsFalse(s.HasUtilityItems());
+        }
+
+        [Test]
+        public void Equip_SkillRequired_FailsWithoutSkill() {
+            ItemType lockpick = MakeSkillGatedItem();
+            Soldier s = MakeSoldier();
+            Equipment eq = new Equipment(lockpick);
+            Assert.False(s.CanEquipInUtilitySlot(eq));
+            Assert.False(s.Equip(eq));
+            Assert.IsNull(s.UtilitySlots[0]);
+            s.AddUtilitySkill(Soldier.UtilitySkill.Engineer);
+            Assert.True(s.CanEquipInUtilitySlot(eq));
+            Assert.True(s.Equip(eq));
+            Assert.AreEqual(lockpick, s.UtilitySlots[0]!.BaseType);
         }
 
         [Test]

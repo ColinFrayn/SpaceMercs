@@ -1750,13 +1750,18 @@ namespace SpaceMercs {
             return lFound;
         }
         public void UseItem(IEquippable? actionItem) {
-            if (actionItem?.BaseType?.ItemEffect?.SingleUse ?? false) DestroyItem(actionItem);
-            if (actionItem is Equipment eq) {
-                int recharge = actionItem?.BaseType?.ItemEffect?.Recharge ?? 0;
-                if (recharge > 0) eq.SetRecharge(recharge);
-            }
-            Stamina -= actionItem?.BaseType?.StaminaCost ?? Const.UseItemCost;
+            if (actionItem is not Equipment eq || !IsLiveUtilitySlot(eq)) return;
+            if (eq.BaseType?.ItemEffect?.SingleUse ?? false) DestroyItem(eq);
+            int recharge = eq.BaseType?.ItemEffect?.Recharge ?? 0;
+            if (recharge > 0) eq.SetRecharge(recharge);
+            Stamina -= eq.BaseType?.StaminaCost ?? Const.UseItemCost;
             HasMoved = true;
+        }
+        private bool IsLiveUtilitySlot(Equipment eq) {
+            foreach (Equipment? slot in _utilitySlots) {
+                if (ReferenceEquals(slot, eq)) return true;
+            }
+            return false;
         }
         public void StopMission() {
             OnMission = false;
@@ -1830,9 +1835,6 @@ namespace SpaceMercs {
         public IEnumerable<Equipment> GetUtilityItems() {
             foreach (Equipment? slotEq in _utilitySlots) {
                 if (slotEq is not null && IsUsableUtilityItem(slotEq)) yield return slotEq;
-            }
-            foreach (Equipment eq in Inventory.OfType<Equipment>()) {
-                if (IsUsableUtilityItem(eq)) yield return eq;
             }
         }
         private bool IsUsableUtilityItem(Equipment eq) {
