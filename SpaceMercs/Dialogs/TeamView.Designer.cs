@@ -85,6 +85,7 @@
             Count = new DataGridViewTextBoxColumn();
             LO = new DataGridViewTextBoxColumn();
             lbEquipped = new ListBox();
+            pnlUtilitySlots = new Panel();
             lbEncumber = new Label();
             btDrop = new Button();
             btEquip = new Button();
@@ -796,6 +797,7 @@
             groupBox1.Controls.Add(btLoadout);
             groupBox1.Controls.Add(label1);
             groupBox1.Controls.Add(dgInventory);
+            groupBox1.Controls.Add(pnlUtilitySlots);
             groupBox1.Controls.Add(lbEquipped);
             groupBox1.Controls.Add(lbEncumber);
             groupBox1.Controls.Add(btDrop);
@@ -900,10 +902,10 @@
             lbEquipped.AllowDrop = true;
             lbEquipped.FormattingEnabled = true;
             lbEquipped.HorizontalScrollbar = true;
-            lbEquipped.Location = new Point(13, 550);
+            lbEquipped.Location = new Point(13, 614);
             lbEquipped.Margin = new Padding(6, 5, 6, 5);
             lbEquipped.Name = "lbEquipped";
-            lbEquipped.Size = new Size(373, 229);
+            lbEquipped.Size = new Size(373, 165);
             lbEquipped.TabIndex = 45;
             lbEquipped.SelectedIndexChanged += lbEquipped_SelectedIndexChanged;
             lbEquipped.DragDrop += lbEquipped_DragDrop;
@@ -912,6 +914,15 @@
             lbEquipped.MouseDown += lbEquipped_MouseDown;
             lbEquipped.MouseMove += lbEquipped_MouseMove;
             lbEquipped.MouseUp += lbEquipped_MouseUp;
+            // 
+            // pnlUtilitySlots
+            // 
+            pnlUtilitySlots.AllowDrop = true;
+            pnlUtilitySlots.Location = new Point(13, 550);
+            pnlUtilitySlots.Margin = new Padding(6, 5, 6, 5);
+            pnlUtilitySlots.Name = "pnlUtilitySlots";
+            pnlUtilitySlots.Size = new Size(373, 56);
+            pnlUtilitySlots.TabIndex = 49;
             // 
             // lbEncumber
             // 
@@ -1292,6 +1303,7 @@
         private ListBox lbWeaponSkills;
         private ListBox lbUtilitySkills;
         private ListBox lbEquipped;
+        private Panel pnlUtilitySlots;
         private Label lbDeactivated;
         private Label lbAttackTotal;
         private Label label38;
