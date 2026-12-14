@@ -539,22 +539,15 @@ namespace SpaceMercs.MainWindow {
                         if (iSelectHover == I_UseItem) { // Shortcut to inventory
                             OpenSoldierInventory(s);
                         }
-                        if (oHover is IEquippable eqp) {
-                            // Clicked on a usable item
-                            ActionItem = eqp;
-                            CurrentAction = SoldierAction.Item;
-                            if (eqp.BaseType.ItemEffect is not null) {
-                                GenerateTargetMap(s, eqp.GetRange(s));
-                                int sy = s.Y;
-                                int sx = s.X;
-                                GenerateAoEMap(sx, sy, eqp.BaseType.ItemEffect.Radius);
-                            }
-                        }
+                        if (oHover is IEquippable eqp) BeginItemUse(s, eqp);
                     }
                 }
             }
             if (e.Button == MouseButton.Left) {
-                if (s != null && CurrentAction == SoldierAction.Attack) {
+                if (TryActivateUtilitySlot()) {
+                    // Slot click starts item targeting, or swallows a click on a spent icon.
+                }
+                else if (s != null && CurrentAction == SoldierAction.Attack) {
                     CurrentAction = SoldierAction.None;
                     bool bAttacked = false;
                     if (s.EquippedWeapon?.Type?.WeaponShotType is WeaponType.ShotType.Grenade or WeaponType.ShotType.Single) {
@@ -1182,7 +1175,13 @@ namespace SpaceMercs.MainWindow {
 
                 Matrix4 transM = Matrix4.CreateTranslation(sx, sy, Const.GUILayer);
                 prog.SetUniform("view", transM);
-                s.DisplaySoldierDetails(prog, sx, sy, SelectedEntity == s, hover == s, Aspect);
+                int utilityHover = -1;
+                if (SelectedEntity == s) {
+                    float localX = (float)(MousePosition.X / (double)Size.X) - sx;
+                    float localY = (float)(MousePosition.Y / (double)Size.Y) - sy;
+                    utilityHover = s.UtilitySlotAt(localX, localY);
+                }
+                s.DisplaySoldierDetails(prog, sx, sy, SelectedEntity == s, hover == s, Aspect, utilityHover);
                 sy += PanelHeight + Const.GUIPanelGap;
             }
         }
@@ -1532,6 +1531,32 @@ namespace SpaceMercs.MainWindow {
             }
             SetSelectedEntity(s);
             CentreView(s);
+        }
+        private bool TryActivateUtilitySlot() {
+            if (bAIRunning || ThisMission is null) return false;
+            if (SelectedEntity is not Soldier s || soldierPanelCurrentHover != s) return false;
+            float sx = 0.99f - Const.GUIPanelWidth;
+            float sy = Const.GUIPanelTop;
+            foreach (Soldier other in ThisMission.Soldiers) {
+                if (ReferenceEquals(other, s)) break;
+                sy += other.GetGuiPanelHeight(false) + Const.GUIPanelGap;
+            }
+            float localX = (float)(MousePosition.X / (double)Size.X) - sx;
+            float localY = (float)(MousePosition.Y / (double)Size.Y) - sy;
+            int slot = s.UtilitySlotAt(localX, localY);
+            if (slot < 0 || slot >= s.MaxUtilitySlots) return false;
+            Equipment? eq = s.UtilitySlots[slot];
+            if (eq is null) return false;
+            if (eq.Recharge > 0 || s.Stamina < eq.BaseType.StaminaCost) return true;
+            BeginItemUse(s, eq);
+            return true;
+        }
+        private void BeginItemUse(Soldier s, IEquippable eqp) {
+            ActionItem = eqp;
+            CurrentAction = SoldierAction.Item;
+            if (eqp.BaseType.ItemEffect is null) return;
+            GenerateTargetMap(s, eqp.GetRange(s));
+            GenerateAoEMap(s.X, s.Y, eqp.BaseType.ItemEffect.Radius);
         }
         private void SelectedSoldierAttack(GUIIconButton? sender) {
             if (bAIRunning) return;

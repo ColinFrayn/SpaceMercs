@@ -1896,7 +1896,7 @@ namespace SpaceMercs {
         }
 
         // Display options
-        public void DisplaySoldierDetails(ShaderProgram prog, float px, float py, bool bSelected, bool bHover, float aspect) {
+        public void DisplaySoldierDetails(ShaderProgram prog, float px, float py, bool bSelected, bool bHover, float aspect, int utilityHover = -1) {
             float PanelHeight = GetGuiPanelHeight(bSelected);
             GL.Enable(EnableCap.Blend);
 
@@ -1988,6 +1988,80 @@ namespace SpaceMercs {
             prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, Const.GUIAlpha));
             pScaleM = Matrix4.CreateScale(0.021f, -0.021f, 1f);
             prog.SetUniform("model", pScaleM * pTranslateM);
+            GL.UseProgram(prog.ShaderProgramHandle);
+            Square.Lines.BindAndDraw();
+
+            if (bSelected) DrawUtilitySlotIcons(prog, utilityHover);
+        }
+        public const float UtilityIconSize = 0.03f;
+        private const float UtilityIconGap = 0.006f;
+        public bool TryGetUtilityIconRect(int index, out float x, out float y, out float size) {
+            size = UtilityIconSize;
+            x = 0f;
+            y = 0f;
+            if (index < 0 || index >= UtilitySlotCount) return false;
+            float total = (UtilitySlotCount * size) + ((UtilitySlotCount - 1) * UtilityIconGap);
+            float startX = (Const.GUIPanelWidth - total) / 2f;
+            x = startX + (index * (size + UtilityIconGap));
+            y = GetGuiPanelHeight(true) - size - 0.006f;
+            return true;
+        }
+        public int UtilitySlotAt(float localX, float localY) {
+            for (int i = 0; i < UtilitySlotCount; i++) {
+                if (!TryGetUtilityIconRect(i, out float x, out float y, out float size)) continue;
+                if (localX >= x && localX <= x + size && localY >= y && localY <= y + size) return i;
+            }
+            return -1;
+        }
+        private void DrawUtilitySlotIcons(ShaderProgram prog, int hoverIndex) {
+            TexSpecs reuse = Textures.GetTexCoords(Textures.MiscTexture.Reuse);
+            TexSpecs stopwatch = Textures.GetTexCoords(Textures.MiscTexture.Stopwatch);
+            for (int i = 0; i < UtilitySlotCount; i++) {
+                if (!TryGetUtilityIconRect(i, out float x, out float y, out float size)) continue;
+                bool locked = i >= MaxUtilitySlots;
+                Equipment? eq = locked ? null : _utilitySlots[i];
+                Vector4 fill = locked
+                    ? new Vector4(0.12f, 0.12f, 0.12f, 0.45f)
+                    : new Vector4(0.02f, 0.02f, 0.02f, 0.9f);
+                Vector4 frame = locked
+                    ? new Vector4(0.28f, 0.28f, 0.28f, 0.45f)
+                    : new Vector4(0.55f, 0.55f, 0.55f, 0.95f);
+                if (i == hoverIndex && eq is not null && eq.Recharge == 0) frame = new Vector4(0.2f, 1f, 0.4f, 1f);
+                DrawPanelQuad(prog, x, y, size, size, fill, false, default);
+                if (eq is not null && eq.BaseType.TextureX >= 0 && eq.BaseType.TextureY >= 0) {
+                    bool ready = eq.Recharge == 0 && Stamina >= eq.BaseType.StaminaCost;
+                    Vector4 tint = ready ? new Vector4(1f, 1f, 1f, 1f) : new Vector4(0.35f, 0.35f, 0.35f, 1f);
+                    DrawPanelQuad(prog, x, y, size, size, tint, true, Textures.GetTexCoords(eq.BaseType));
+                    if (eq.BaseType.ItemEffect is not null && !eq.BaseType.ItemEffect.SingleUse) {
+                        TexSpecs overlay = eq.Recharge == 0 ? reuse : stopwatch;
+                        DrawPanelQuad(prog, x + (size * 0.7f), y, size * 0.3f, size * 0.3f, new Vector4(1f, 1f, 1f, 1f), true, overlay);
+                    }
+                }
+                DrawPanelFrame(prog, x, y, size, frame);
+            }
+        }
+        private static void DrawPanelQuad(ShaderProgram prog, float x, float y, float w, float h, Vector4 colour, bool textured, TexSpecs tex) {
+            prog.SetUniform("lightEnabled", false);
+            prog.SetUniform("flatColour", colour);
+            prog.SetUniform("textureEnabled", textured);
+            Matrix4 model = Matrix4.CreateScale(w, h, 1f) * Matrix4.CreateTranslation(x, y, 0.02f);
+            prog.SetUniform("model", model);
+            if (textured) {
+                prog.SetUniform("texPos", tex.X, tex.Y);
+                prog.SetUniform("texScale", tex.W, tex.H);
+                GL.BindTexture(TextureTarget.Texture2D, tex.ID);
+                GL.UseProgram(prog.ShaderProgramHandle);
+                Square.Textured.BindAndDraw();
+            }
+            else {
+                GL.UseProgram(prog.ShaderProgramHandle);
+                Square.Flat.BindAndDraw();
+            }
+        }
+        private static void DrawPanelFrame(ShaderProgram prog, float x, float y, float size, Vector4 colour) {
+            prog.SetUniform("textureEnabled", false);
+            prog.SetUniform("flatColour", colour);
+            prog.SetUniform("model", Matrix4.CreateScale(size, size, 1f) * Matrix4.CreateTranslation(x, y, 0.03f));
             GL.UseProgram(prog.ShaderProgramHandle);
             Square.Lines.BindAndDraw();
         }

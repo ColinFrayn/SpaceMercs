@@ -677,6 +677,20 @@ namespace UnitTests {
         #region Utility slots
 
         [Test]
+        public void UtilitySlotAt_HitsIconCentresInsideExpandedPanel() {
+            Soldier s = MakeSoldier();
+            Assert.True(s.TryGetUtilityIconRect(0, out float x0, out float y, out float size));
+            Assert.True(s.TryGetUtilityIconRect(3, out float x3, out float y3, out _));
+            Assert.AreEqual(y, y3);
+            Assert.AreEqual(0, s.UtilitySlotAt(x0 + (size * 0.5f), y + (size * 0.5f)));
+            Assert.AreEqual(3, s.UtilitySlotAt(x3 + (size * 0.5f), y + (size * 0.5f)));
+            Assert.AreEqual(-1, s.UtilitySlotAt(x0 + size + 0.001f, y + (size * 0.5f)));
+            Assert.Less(x3 + size, Const.GUIPanelWidth);
+            Assert.Less(y + size, s.GetGuiPanelHeight(true));
+            Assert.Greater(y, s.GetGuiPanelHeight(false));
+        }
+
+        [Test]
         public void MaxUtilitySlots_ByLevel() {
             Assert.AreEqual(1, MakeSoldier(level: 1).MaxUtilitySlots);
             Assert.AreEqual(1, MakeSoldier(level: 4).MaxUtilitySlots);
