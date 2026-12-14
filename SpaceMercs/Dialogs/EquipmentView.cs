@@ -1,6 +1,8 @@
 ﻿using System.Text;
+using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 
 namespace SpaceMercs.Dialogs {
     partial class EquipmentView : Form {
@@ -10,6 +12,9 @@ namespace SpaceMercs.Dialogs {
         private readonly Stash ThisStash;
         private readonly bool Quiescent; // Is it quite atm. i.e. no alerted enemies, so Soldier can change equipment
         private const string DangerText = "Unsafe";
+        private int selectedUtilitySlot = -1;
+        private int hoverUtilitySlot = -1;
+        private static Bitmap? itemTextureSheet;
 
         public EquipmentView(Soldier s, Stash st, bool bQuiescent) {
             ThisSoldier = s;
@@ -27,6 +32,16 @@ namespace SpaceMercs.Dialogs {
             lbEquipped.DragOver += lbEquipped_DragEnter;
             lbInventory.DragOver += lbInventory_DragEnter;
             dgFloor.DragOver += dgFloor_DragEnter;
+            pnlUtilitySlots.Paint += pnlUtilitySlots_Paint;
+            pnlUtilitySlots.MouseClick += pnlUtilitySlots_MouseClick;
+            pnlUtilitySlots.MouseDoubleClick += pnlUtilitySlots_MouseDoubleClick;
+            pnlUtilitySlots.MouseDown += pnlUtilitySlots_MouseDown;
+            pnlUtilitySlots.MouseMove += pnlUtilitySlots_MouseMove;
+            pnlUtilitySlots.MouseUp += pnlUtilitySlots_MouseUp;
+            pnlUtilitySlots.MouseLeave += pnlUtilitySlots_MouseLeave;
+            pnlUtilitySlots.DragOver += pnlUtilitySlots_DragEnter;
+            pnlUtilitySlots.DragEnter += pnlUtilitySlots_DragEnter;
+            pnlUtilitySlots.DragDrop += pnlUtilitySlots_DragDrop;
         }
 
         public IItem? SelectedItem() {
@@ -36,6 +51,9 @@ namespace SpaceMercs.Dialogs {
                 int iIndex = lbEquipped.SelectedIndex;
                 if (ThisSoldier.EquippedWeapon != null && iIndex == lbEquipped.Items.Count - 1) return ThisSoldier.EquippedWeapon;
                 return ThisSoldier.EquippedArmour[iIndex];
+            }
+            if (selectedUtilitySlot >= 0 && selectedUtilitySlot < ThisSoldier.UtilitySlots.Count) {
+                return ThisSoldier.UtilitySlots[selectedUtilitySlot];
             }
             return null;
         }
@@ -112,6 +130,8 @@ namespace SpaceMercs.Dialogs {
                 lbEquipped.Items.Add(ar.Name);
             }
             if (ThisSoldier.EquippedWeapon != null) lbEquipped.Items.Add(ThisSoldier.EquippedWeapon.Name);
+            selectedUtilitySlot = -1;
+            pnlUtilitySlots.Invalidate();
             lbWeight.Text = ThisSoldier.CalculateInventoryMass().ToString("N2") + " kg";
             lbCapacity.Text = Math.Round(ThisSoldier.MaximumCarry, 2).ToString("N2") + " kg";
             lbEncumber.Text = Math.Round(ThisSoldier.Encumbrance * 100.0, 0).ToString("N2") + "%";
@@ -122,6 +142,7 @@ namespace SpaceMercs.Dialogs {
             btDrop.Enabled = false;
             btDrop.Text = "Drop";
             btEquip.Enabled = false;
+            btEquip.Text = Quiescent ? "Equip" : DangerText;
 
             // Update inventory if it's open, so that it's up-to-date (just to make sure!)
             if (ivForm != null) ivForm.UpdateAll();
@@ -164,7 +185,8 @@ namespace SpaceMercs.Dialogs {
             IItem? it = SelectedItem();
             if (it is null) return;
             int iPrevIndex = -1;
-            if (lbEquipped.SelectedIndex >= 0 && it is IEquippable eq) ThisSoldier.Unequip(eq);
+            if (selectedUtilitySlot >= 0 && !Quiescent) return;
+            if ((lbEquipped.SelectedIndex >= 0 || selectedUtilitySlot >= 0) && it is IEquippable eq) ThisSoldier.Unequip(eq);
             else iPrevIndex = lbInventory.SelectedIndex;
             ThisStash.Add(it);
             ThisSoldier.DestroyItem(it, 1);
@@ -180,12 +202,14 @@ namespace SpaceMercs.Dialogs {
             int i = lbInventory.SelectedIndex;
             if (i < 0) return;
             IItem? it = SelectedItem();
-            if (it is Weapon || it is Armour) btEquip.Enabled = Quiescent;
+            bool canEquipUtility = it is Equipment util && ThisSoldier.CanEquipInUtilitySlot(util);
+            if (it is Weapon || it is Armour || canEquipUtility) btEquip.Enabled = Quiescent;
             else btEquip.Enabled = false;
             if (Quiescent) btEquip.Text = "Equip";
             btDrop.Text = "Drop";
             btDrop.Enabled = true;
             lbEquipped.SelectedIndex = -1;
+            ClearUtilitySelection();
         }
         private void lbEquipped_SelectedIndexChanged(object sender, EventArgs e) {
             // Update buttons based on selection
@@ -196,6 +220,7 @@ namespace SpaceMercs.Dialogs {
             btDrop.Text = Quiescent ? "Drop" : DangerText;
             btDrop.Enabled = Quiescent;
             lbInventory.SelectedIndex = -1;
+            ClearUtilitySelection();
         }
 
         // ----- Miscellaneous form handlers -----
@@ -417,6 +442,162 @@ namespace SpaceMercs.Dialogs {
             MessageBox.Show(it.Description, it.Name);
         }
 
+        private void ClearUtilitySelection() {
+            if (selectedUtilitySlot < 0) return;
+            selectedUtilitySlot = -1;
+            pnlUtilitySlots.Invalidate();
+        }
+        private Rectangle UtilitySlotRect(int index) {
+            const int gap = 6;
+            const int pad = 4;
+            int size = pnlUtilitySlots.ClientSize.Height - (pad * 2);
+            int total = (Soldier.UtilitySlotCount * size) + ((Soldier.UtilitySlotCount - 1) * gap);
+            int start = Math.Max(pad, (pnlUtilitySlots.ClientSize.Width - total) / 2);
+            return new Rectangle(start + (index * (size + gap)), pad, size, size);
+        }
+        private int UtilitySlotAt(Point p) {
+            for (int i = 0; i < Soldier.UtilitySlotCount; i++) {
+                if (UtilitySlotRect(i).Contains(p)) return i;
+            }
+            return -1;
+        }
+        private string UtilitySlotTip(int index) {
+            if (index < 0) return string.Empty;
+            if (index >= ThisSoldier.MaxUtilitySlots) return "Locked";
+            return ThisSoldier.UtilitySlots[index]?.Name ?? "Empty";
+        }
+        private static Bitmap? ItemSheet() {
+            if (itemTextureSheet is not null) return itemTextureSheet;
+            string path = Path.Combine(StaticData.GraphicsLocation, "Bitmaps", "ItemTextures.bmp");
+            if (!File.Exists(path)) return null;
+            using MemoryStream ms = new MemoryStream(File.ReadAllBytes(path));
+            using Bitmap loaded = new Bitmap(ms);
+            itemTextureSheet = new Bitmap(loaded);
+            return itemTextureSheet;
+        }
+        private void pnlUtilitySlots_Paint(object? sender, PaintEventArgs e) {
+            System.Drawing.Graphics g = e.Graphics;
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            Bitmap? sheet = ItemSheet();
+            for (int i = 0; i < Soldier.UtilitySlotCount; i++) {
+                Rectangle rect = UtilitySlotRect(i);
+                bool locked = i >= ThisSoldier.MaxUtilitySlots;
+                Equipment? eq = locked ? null : ThisSoldier.UtilitySlots[i];
+                using (SolidBrush brush = new SolidBrush(locked ? Color.FromArgb(220, 220, 220) : Color.Black)) {
+                    g.FillRectangle(brush, rect);
+                }
+                if (eq is not null && sheet is not null && eq.BaseType.TextureX >= 0 && eq.BaseType.TextureY >= 0) {
+                    Rectangle src = new Rectangle(eq.BaseType.TextureX * 64, eq.BaseType.TextureY * 64, 64, 64);
+                    g.DrawImage(sheet, rect, src, GraphicsUnit.Pixel);
+                }
+                Color frame = Color.FromArgb(90, 90, 90);
+                int width = 1;
+                if (i == selectedUtilitySlot && eq is not null) {
+                    frame = Color.FromArgb(40, 220, 80);
+                    width = 3;
+                }
+                else if (i == hoverUtilitySlot && !locked) {
+                    frame = Color.FromArgb(210, 210, 210);
+                    width = 2;
+                }
+                using Pen pen = new Pen(frame, width);
+                g.DrawRectangle(pen, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
+            }
+        }
+        private void pnlUtilitySlots_MouseClick(object? sender, MouseEventArgs e) {
+            if (e.Button != MouseButtons.Left) return;
+            int index = UtilitySlotAt(e.Location);
+            if (index < 0 || index >= ThisSoldier.MaxUtilitySlots || ThisSoldier.UtilitySlots[index] is null) {
+                bool hadSelection = selectedUtilitySlot >= 0;
+                ClearUtilitySelection();
+                if (hadSelection && lbInventory.SelectedIndex < 0 && lbEquipped.SelectedIndex < 0) {
+                    btEquip.Enabled = false;
+                    btEquip.Text = Quiescent ? "Equip" : DangerText;
+                    btDrop.Enabled = false;
+                    btDrop.Text = "Drop";
+                }
+                return;
+            }
+            selectedUtilitySlot = index;
+            lbInventory.SelectedIndex = -1;
+            lbEquipped.SelectedIndex = -1;
+            btEquip.Enabled = Quiescent;
+            btEquip.Text = Quiescent ? "Unequip" : DangerText;
+            btDrop.Enabled = Quiescent;
+            btDrop.Text = Quiescent ? "Drop" : DangerText;
+            pnlUtilitySlots.Invalidate();
+        }
+        private void pnlUtilitySlots_MouseDoubleClick(object? sender, MouseEventArgs e) {
+            int index = UtilitySlotAt(e.Location);
+            if (index < 0 || index >= ThisSoldier.UtilitySlots.Count) return;
+            Equipment? eq = ThisSoldier.UtilitySlots[index];
+            if (eq is null) return;
+            MessageBox.Show(eq.Description, eq.Name);
+        }
+        private void pnlUtilitySlots_MouseDown(object? sender, MouseEventArgs e) {
+            if (!Quiescent) {
+                dragBoxFromMouseDown = Rectangle.Empty;
+                return;
+            }
+            indexOfItemUnderMouseToDrag = UtilitySlotAt(e.Location);
+            bool filled = indexOfItemUnderMouseToDrag >= 0
+                && indexOfItemUnderMouseToDrag < ThisSoldier.MaxUtilitySlots
+                && ThisSoldier.UtilitySlots[indexOfItemUnderMouseToDrag] is not null;
+            if (!filled) {
+                dragBoxFromMouseDown = Rectangle.Empty;
+                return;
+            }
+            dragBoxFromMouseDown = new Rectangle(
+                new Point(e.X - (dragSize.Width / 2), e.Y - (dragSize.Height / 2)),
+                dragSize);
+        }
+        private void pnlUtilitySlots_MouseMove(object? sender, MouseEventArgs e) {
+            if (Quiescent
+                && (e.Button & MouseButtons.Left) == MouseButtons.Left
+                && dragBoxFromMouseDown != Rectangle.Empty
+                && !dragBoxFromMouseDown.Contains(e.X, e.Y)
+                && indexOfItemUnderMouseToDrag >= 0
+                && ThisSoldier.UtilitySlots[indexOfItemUnderMouseToDrag] is Equipment eq) {
+                DataAndSource das = new DataAndSource() { dob = eq, source = WindowSource.Equipment };
+                dragBoxFromMouseDown = Rectangle.Empty;
+                pnlUtilitySlots.DoDragDrop(das, DragDropEffects.Copy | DragDropEffects.Move);
+            }
+            int slot = UtilitySlotAt(e.Location);
+            if (slot == hoverUtilitySlot) return;
+            hoverUtilitySlot = slot;
+            pnlUtilitySlots.Invalidate();
+            string tip = UtilitySlotTip(slot);
+            if (tip.Length == 0) ttSoldier.Hide(pnlUtilitySlots);
+            else ttSoldier.Show(tip, pnlUtilitySlots, e.Location + new Size(12, 18), 2500);
+        }
+        private void pnlUtilitySlots_MouseUp(object? sender, MouseEventArgs e) {
+            dragBoxFromMouseDown = Rectangle.Empty;
+        }
+        private void pnlUtilitySlots_MouseLeave(object? sender, EventArgs e) {
+            hoverUtilitySlot = -1;
+            ttSoldier.Hide(pnlUtilitySlots);
+            pnlUtilitySlots.Invalidate();
+        }
+        private void pnlUtilitySlots_DragEnter(object? sender, DragEventArgs e) {
+            DataAndSource? das = e.Data?.GetData(typeof(DataAndSource)) as DataAndSource;
+            bool allowed = Quiescent
+                && das is not null
+                && das.source != WindowSource.Equipment
+                && das.dob is Equipment eq
+                && ThisSoldier.CanEquipInUtilitySlot(eq);
+            SetDropEffect(e, allowed);
+        }
+        private void pnlUtilitySlots_DragDrop(object? sender, DragEventArgs e) {
+            if (!Quiescent) return;
+            if (e.Data?.GetData(typeof(DataAndSource)) is not DataAndSource das) return;
+            if (das.source == WindowSource.Equipment || das.dob is not Equipment eq) return;
+            if (!ThisSoldier.CanEquipInUtilitySlot(eq)) return;
+            if (ThisSoldier.Equip(eq) && das.source == WindowSource.Floor) ThisStash.Remove(eq);
+            UpdateAllDetails();
+            ivForm?.UpdateInventory();
+        }
+
         // Drag-Drop functionality
 
         private enum WindowSource { Equipment, Inventory, Floor };
@@ -492,7 +673,7 @@ namespace SpaceMercs.Dialogs {
             if (e.Data?.GetData(typeof(DataAndSource)) is not DataAndSource das) return;
             if (das.dob is not IItem it) return;
             if (das.source == WindowSource.Equipment) return;
-            if (it is IEquippable eq) {
+            if (it is Weapon or Armour && it is IEquippable eq) {
                 if (ThisSoldier.Equip(eq)) {
                     if (das.source == WindowSource.Floor) ThisStash.Remove(it);
                 }

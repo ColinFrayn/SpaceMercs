@@ -69,6 +69,7 @@
             label6 = new Label();
             groupBox1 = new GroupBox();
             lbEquipped = new ListBox();
+            pnlUtilitySlots = new Panel();
             lbEncumber = new Label();
             btDrop = new Button();
             btEquip = new Button();
@@ -652,6 +653,7 @@
             // 
             // groupBox1
             // 
+            groupBox1.Controls.Add(pnlUtilitySlots);
             groupBox1.Controls.Add(lbEquipped);
             groupBox1.Controls.Add(lbEncumber);
             groupBox1.Controls.Add(btDrop);
@@ -676,10 +678,10 @@
             lbEquipped.AllowDrop = true;
             lbEquipped.FormattingEnabled = true;
             lbEquipped.HorizontalScrollbar = true;
-            lbEquipped.Location = new Point(15, 315);
+            lbEquipped.Location = new Point(15, 364);
             lbEquipped.Margin = new Padding(4, 3, 4, 3);
             lbEquipped.Name = "lbEquipped";
-            lbEquipped.Size = new Size(213, 139);
+            lbEquipped.Size = new Size(213, 90);
             lbEquipped.TabIndex = 45;
             lbEquipped.SelectedIndexChanged += lbEquipped_SelectedIndexChanged;
             lbEquipped.DragDrop += lbEquipped_DragDrop;
@@ -688,6 +690,15 @@
             lbEquipped.MouseDown += lbEquipped_MouseDown;
             lbEquipped.MouseMove += lbEquipped_MouseMove;
             lbEquipped.MouseUp += lbEquipped_MouseUp;
+            // 
+            // pnlUtilitySlots
+            // 
+            pnlUtilitySlots.AllowDrop = true;
+            pnlUtilitySlots.Location = new Point(15, 310);
+            pnlUtilitySlots.Margin = new Padding(4, 3, 4, 3);
+            pnlUtilitySlots.Name = "pnlUtilitySlots";
+            pnlUtilitySlots.Size = new Size(213, 48);
+            pnlUtilitySlots.TabIndex = 49;
             // 
             // lbEncumber
             // 
@@ -959,6 +970,7 @@
     private System.Windows.Forms.ListBox lbWeaponSkills;
     private System.Windows.Forms.ListBox lbUtilitySkills;
     private System.Windows.Forms.ListBox lbEquipped;
+    private System.Windows.Forms.Panel pnlUtilitySlots;
     private System.Windows.Forms.Label lbAttackTotal;
     private System.Windows.Forms.Label label38;
     private System.Windows.Forms.Label lbDefenceTotal;
