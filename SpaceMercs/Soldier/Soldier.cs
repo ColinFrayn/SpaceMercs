@@ -287,6 +287,11 @@ namespace SpaceMercs {
                 st.Add(ar);
             }
             _equippedArmour.Clear();
+            for (int i = 0; i < UtilitySlotCount; i++) {
+                if (_utilitySlots[i] is Equipment util) st.Add(util);
+                _utilitySlots[i] = null;
+                _utilityLoadout[i] = null;
+            }
             Inventory.Clear();
             return st;
         }
@@ -360,6 +365,12 @@ namespace SpaceMercs {
         }
         private readonly List<Armour> _equippedArmour = [];
         public IReadOnlyList<Armour> EquippedArmour => _equippedArmour;
+        public const int UtilitySlotCount = 4;
+        private readonly Equipment?[] _utilitySlots = new Equipment?[UtilitySlotCount];
+        private readonly IItem?[] _utilityLoadout = new IItem?[UtilitySlotCount];
+        public IReadOnlyList<Equipment?> UtilitySlots => _utilitySlots;
+        public IReadOnlyList<IItem?> UtilityLoadout => _utilityLoadout;
+        public int MaxUtilitySlots => Math.Min(UtilitySlotCount, 1 + (Level - 1) / 4);
 
         // Base stats
         public GenderType Gender { get; private set; }
@@ -783,6 +794,8 @@ namespace SpaceMercs {
                 AddUtilitySkill(UtilitySkill.Unspent, Level + 1 - totsk); // Make sure we're tracking unspent points
             }
 
+            LoadUtilitySlotsFromXml(xml);
+
             XmlNode? xmlef = xml.SelectSingleNode("Effects");
             _Effects.Clear();
             if (xmlef is not null) {
@@ -829,6 +842,7 @@ namespace SpaceMercs {
             s.Experience = thisExp + rand.Next(s.ExperienceRequiredToReachNextLevel() - thisExp);
             s.GenerateRandomUtilitySkills();
             s.GenerateSuitableWeaponSkills();
+            s.FillEmptyUtilitySlotsFromInventory();
             s.CalculateMaxStats();
             return s;
         }
@@ -888,6 +902,23 @@ namespace SpaceMercs {
                 EquippedWeapon.SaveToFile(file);
                 file.WriteLine(" </EquippedWeapon>");
             }
+
+            file.WriteLine(" <UtilitySlots>");
+            for (int i = 0; i < UtilitySlotCount; i++) {
+                if (_utilitySlots[i] is null) continue;
+                file.WriteLine($"  <Slot Index=\"{i}\">");
+                _utilitySlots[i]!.SaveToFile(file);
+                file.WriteLine("  </Slot>");
+            }
+            file.WriteLine(" </UtilitySlots>");
+            file.WriteLine(" <UtilityLoadout>");
+            for (int i = 0; i < UtilitySlotCount; i++) {
+                if (_utilityLoadout[i] is null) continue;
+                file.WriteLine($"  <Slot Index=\"{i}\">");
+                _utilityLoadout[i]!.SaveToFile(file);
+                file.WriteLine("  </Slot>");
+            }
+            file.WriteLine(" </UtilityLoadout>");
 
             if (WeaponExperience.Count > 0) {
                 file.WriteLine(" <WeaponExperience>");
@@ -974,9 +1005,21 @@ namespace SpaceMercs {
             foreach (IItem eq in Inventory) w += eq.Mass;
             foreach (Armour ar in EquippedArmour) w += ar.Mass;
             if (EquippedWeapon != null) w += EquippedWeapon.Mass;
+            foreach (Equipment? util in _utilitySlots) {
+                if (util is not null) w += util.Mass;
+            }
             return w;
         }
-        public bool Equip(IEquippable eq) {            
+        public bool Equip(IEquippable eq) {
+            if (eq is Equipment util && IsUsableUtilityItem(util)) {
+                int slot = FirstEmptyUtilitySlot();
+                if (slot < 0) return false;
+                if (Inventory.Contains(eq)) Inventory.Remove(eq);
+                _utilitySlots[slot] = util;
+                _utilityLoadout[slot] = util.Clone();
+                CalculateMaxStats();
+                return true;
+            }
             if (!(eq is Armour || eq is Weapon)) return false;
             // Remove it if it's being carried (otherwise we might be dragging directly onto an equipment slot from outside the character's inventory)
             if (Inventory.Contains(eq)) Inventory.Remove(eq);
@@ -1004,6 +1047,17 @@ namespace SpaceMercs {
         }
         public void Unequip(IEquippable? eq) {
             if (eq == null) return;
+            if (eq is Equipment) {
+                for (int i = 0; i < UtilitySlotCount; i++) {
+                    if (!ReferenceEquals(_utilitySlots[i], eq)) continue;
+                    Equipment util = _utilitySlots[i]!;
+                    _utilitySlots[i] = null;
+                    _utilityLoadout[i] = null;
+                    AddItem(util);
+                    CalculateMaxStats();
+                    return;
+                }
+            }
             if (eq == EquippedWeapon) {
                 EquippedWeapon = null;
                 AddItem(eq);
@@ -1041,6 +1095,15 @@ namespace SpaceMercs {
         }
         public void DestroyItem(IItem it, int Count = 1) {
             int tally = 0;
+            for (int i = 0; i < UtilitySlotCount && tally < Count; i++) {
+                if (_utilitySlots[i] is null || !ReferenceEquals(_utilitySlots[i], it)) continue;
+                _utilitySlots[i] = null;
+                tally++;
+            }
+            if (tally >= Count) {
+                CalculateMaxStats();
+                return;
+            }
             while (Inventory.Contains(it)) {
                 Inventory.Remove(it);
                 tally++;
@@ -1548,6 +1611,9 @@ namespace SpaceMercs {
             foreach (IEquippable eq in Inventory.OfType<IEquippable>()) {
                 eq.EndOfTurn();
             }
+            foreach (Equipment? util in _utilitySlots) {
+                util?.EndOfTurn();
+            }
             EquippedWeapon?.EndOfTurn();
             foreach (Armour ar in EquippedArmour) {
                 ar.EndOfTurn();
@@ -1659,6 +1725,9 @@ namespace SpaceMercs {
                     eq.SetRecharge(0);
                 }
             }
+            foreach (Equipment? util in _utilitySlots) {
+                util?.SetRecharge(0);
+            }
         }
 
         // Bonuses from equipped items, effects etc.
@@ -1710,24 +1779,64 @@ namespace SpaceMercs {
             }
             return bonus;
         }
+        public bool CanEquipInUtilitySlot(Equipment eq) {
+            return IsUsableUtilityItem(eq) && FirstEmptyUtilitySlot() >= 0;
+        }
         public bool HasUtilityItems() {
-            foreach (IEquippable eq in Inventory.Where(e => e is IEquippable)) {
-                ItemEffect? ie = eq.BaseType.ItemEffect;
-                if (ie is not null) {
-                    if (ie.AssociatedSkill == UtilitySkill.Unspent || !ie.SkillRequired || GetUtilityLevel(ie.AssociatedSkill) > 0) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+            return GetUtilityItems().Any();
         }
         public IEnumerable<Equipment> GetUtilityItems() {
+            foreach (Equipment? slotEq in _utilitySlots) {
+                if (slotEq is not null && IsUsableUtilityItem(slotEq)) yield return slotEq;
+            }
             foreach (Equipment eq in Inventory.OfType<Equipment>()) {
-                ItemEffect? ie = eq.BaseType.ItemEffect;
-                if (ie is not null) {
-                    if (ie.AssociatedSkill == UtilitySkill.Unspent || !ie.SkillRequired || GetUtilityLevel(ie.AssociatedSkill) > 0) {
-                        yield return eq;
-                    }
+                if (IsUsableUtilityItem(eq)) yield return eq;
+            }
+        }
+        private bool IsUsableUtilityItem(Equipment eq) {
+            ItemEffect? ie = eq.BaseType.ItemEffect;
+            if (ie is null) return false;
+            return ie.AssociatedSkill == UtilitySkill.Unspent || !ie.SkillRequired || GetUtilityLevel(ie.AssociatedSkill) > 0;
+        }
+        private int FirstEmptyUtilitySlot() {
+            int max = MaxUtilitySlots;
+            for (int i = 0; i < max; i++) {
+                if (_utilitySlots[i] is null) return i;
+            }
+            return -1;
+        }
+        private void FillEmptyUtilitySlotsFromInventory() {
+            List<Equipment> candidates = Inventory.OfType<Equipment>().Where(IsUsableUtilityItem).ToList();
+            foreach (Equipment eq in candidates) {
+                if (FirstEmptyUtilitySlot() < 0) break;
+                Equip(eq);
+            }
+        }
+        private void LoadUtilitySlotsFromXml(XmlNode xml) {
+            Array.Clear(_utilitySlots);
+            Array.Clear(_utilityLoadout);
+            XmlNode? xmlSlots = xml.SelectSingleNode("UtilitySlots");
+            if (xmlSlots is not null) {
+                foreach (XmlNode xs in xmlSlots.SelectNodesToList("Slot")) {
+                    int index = xs.GetAttributeInt("Index", 0);
+                    if (index < 0 || index >= UtilitySlotCount) continue;
+                    if (Utils.LoadItem(xs.FirstChild) is Equipment eq) _utilitySlots[index] = eq;
+                }
+            }
+            else {
+                FillEmptyUtilitySlotsFromInventory();
+            }
+            XmlNode? xmlLoadout = xml.SelectSingleNode("UtilityLoadout");
+            if (xmlLoadout is not null) {
+                foreach (XmlNode xs in xmlLoadout.SelectNodesToList("Slot")) {
+                    int index = xs.GetAttributeInt("Index", 0);
+                    if (index < 0 || index >= UtilitySlotCount) continue;
+                    _utilityLoadout[index] = Utils.LoadItem(xs.FirstChild);
+                }
+            }
+            else {
+                for (int i = 0; i < UtilitySlotCount; i++) {
+                    _utilityLoadout[i] = _utilitySlots[i]?.Clone();
                 }
             }
         }

@@ -32,8 +32,8 @@ namespace UnitTests {
             Assert.Greater(medsystem.ItemEffect?.Recharge ?? 0, 0, "Medsystem is expected to recharge");
         }
 
-        private Soldier MakeSoldier(string name = "Bob") {
-            return new Soldier(name, humanRace, 10, 10, 10, 10, 10, GenderType.Male, 1, 0);
+        private Soldier MakeSoldier(string name = "Bob", int level = 1) {
+            return new Soldier(name, humanRace, 10, 10, 10, 10, 10, GenderType.Male, level, 0);
         }
 
         private static Soldier RoundTrip(Soldier s, Team? team = null) {
@@ -572,6 +572,121 @@ namespace UnitTests {
             (_, int ready, int recharging) = CountByRecharge(s, medsystem);
             Assert.AreEqual(1, ready, "picking up a stacked stash item should still allow using one copy");
             Assert.AreEqual(1, recharging);
+        }
+
+        #endregion
+
+        #region Utility slots
+
+        [Test]
+        public void MaxUtilitySlots_ByLevel() {
+            Assert.AreEqual(1, MakeSoldier(level: 1).MaxUtilitySlots);
+            Assert.AreEqual(1, MakeSoldier(level: 4).MaxUtilitySlots);
+            Assert.AreEqual(2, MakeSoldier(level: 5).MaxUtilitySlots);
+            Assert.AreEqual(3, MakeSoldier(level: 9).MaxUtilitySlots);
+            Assert.AreEqual(4, MakeSoldier(level: 13).MaxUtilitySlots);
+            Assert.AreEqual(4, MakeSoldier(level: 20).MaxUtilitySlots);
+        }
+
+        [Test]
+        public void Equip_UtilityItem_MovesOutOfInventoryIntoSlot() {
+            Soldier s = MakeSoldier();
+            s.AddItem(new Equipment(medikit));
+            Equipment carried = s.InventoryGrouped.Keys.OfType<Equipment>().Single();
+            Assert.True(s.Equip(carried));
+            Assert.AreEqual(0, s.CountItem(new Equipment(medikit)));
+            Assert.AreEqual(medikit, s.UtilitySlots[0]!.BaseType);
+            Assert.AreEqual(medikit, ((Equipment)s.UtilityLoadout[0]!).BaseType);
+        }
+
+        [Test]
+        public void Equip_FifthUtilityAtLevel1_Fails() {
+            Soldier s = MakeSoldier(level: 1);
+            Assert.True(s.Equip(new Equipment(medikit)));
+            Assert.False(s.Equip(new Equipment(grenade)));
+            Assert.IsNull(s.UtilitySlots[1]);
+        }
+
+        [Test]
+        public void Unequip_UtilitySlot_ReturnsToInventoryAndClearsLoadout() {
+            Soldier s = MakeSoldier();
+            Equipment kit = new Equipment(medikit);
+            s.Equip(kit);
+            s.Unequip(kit);
+            Assert.IsNull(s.UtilitySlots[0]);
+            Assert.IsNull(s.UtilityLoadout[0]);
+            Assert.AreEqual(1, s.CountItem(new Equipment(medikit)));
+        }
+
+        [Test]
+        public void CalculateInventoryMass_IncludesUtilitySlot() {
+            Soldier s = MakeSoldier();
+            double empty = s.CalculateInventoryMass();
+            s.Equip(new Equipment(medikit));
+            Assert.AreEqual(empty + medikit.Mass, s.CalculateInventoryMass(), 0.0001);
+        }
+
+        [Test]
+        public void DestroyItem_SlottedSingleUse_ClearsLiveSlotKeepsLoadout() {
+            Soldier s = MakeSoldier();
+            Equipment kit = new Equipment(medikit);
+            s.Equip(kit);
+            s.DestroyItem(kit);
+            Assert.IsNull(s.UtilitySlots[0]);
+            Assert.AreEqual(medikit, ((Equipment)s.UtilityLoadout[0]!).BaseType);
+        }
+
+        [Test]
+        public void GetUtilityItems_IncludesSlotAndBackpack() {
+            Soldier s = MakeSoldier(level: 1);
+            s.Equip(new Equipment(medikit));
+            s.AddItem(new Equipment(grenade));
+            List<Equipment> items = s.GetUtilityItems().ToList();
+            Assert.AreEqual(2, items.Count);
+            Assert.AreEqual(medikit, items[0].BaseType);
+            Assert.AreEqual(grenade, items[1].BaseType);
+        }
+
+        [Test]
+        public void SaveLoad_UtilitySlotsAndLoadout() {
+            Soldier s = MakeSoldier(level: 5);
+            s.Equip(new Equipment(medikit));
+            s.Equip(new Equipment(grenade));
+            Soldier loaded = RoundTrip(s);
+            Assert.AreEqual(medikit, loaded.UtilitySlots[0]!.BaseType);
+            Assert.AreEqual(grenade, loaded.UtilitySlots[1]!.BaseType);
+            Assert.AreEqual(medikit, ((Equipment)loaded.UtilityLoadout[0]!).BaseType);
+            Assert.AreEqual(grenade, ((Equipment)loaded.UtilityLoadout[1]!).BaseType);
+        }
+
+        [Test]
+        public void SaveLoad_OldXmlWithoutUtilitySlots_AutofillsFromInventory() {
+            Soldier s = MakeSoldier();
+            s.AddItem(new Equipment(medikit));
+            s.AddItem(new Equipment(grenade));
+            using MemoryStream stream = new MemoryStream();
+            using StreamWriter sw = new StreamWriter(stream);
+            s.SaveToFile(sw);
+            sw.Flush();
+            XmlDocument xml = new XmlDocument();
+            xml.LoadXml(Encoding.UTF8.GetString(stream.ToArray()));
+            xml.DocumentElement!.SelectSingleNode("UtilitySlots")?.ParentNode!.RemoveChild(xml.DocumentElement.SelectSingleNode("UtilitySlots")!);
+            xml.DocumentElement.SelectSingleNode("UtilityLoadout")?.ParentNode!.RemoveChild(xml.DocumentElement.SelectSingleNode("UtilityLoadout")!);
+            Soldier loaded = new Soldier(xml.DocumentElement, null);
+            Assert.AreEqual(medikit, loaded.UtilitySlots[0]!.BaseType);
+            Assert.IsNull(loaded.UtilitySlots[1]);
+            Assert.AreEqual(0, loaded.CountItem(new Equipment(medikit)));
+            Assert.AreEqual(1, loaded.CountItem(new Equipment(grenade)));
+        }
+
+        [Test]
+        public void GenerateStash_IncludesUtilitySlotItems() {
+            Soldier s = MakeSoldier();
+            Equipment kit = new Equipment(medikit);
+            s.Equip(kit);
+            Stash st = s.GenerateStash();
+            Assert.IsNull(s.UtilitySlots[0]);
+            Assert.AreEqual(1, st.GetCount(kit));
         }
 
         #endregion
