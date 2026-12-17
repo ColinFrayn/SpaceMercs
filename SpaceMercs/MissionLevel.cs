@@ -1034,15 +1034,7 @@ namespace SpaceMercs {
             }
             foreach (Point pt in EntryLocations) {
                 if (EntityMap[pt.X, pt.Y] == null) {
-                    s.SetLocation(pt);
-                    s.SetFacing(Utils.Direction.North);
-                    if (!s.OnMission) s.ResetForBattle();
-                    s.UpdateVisibility(this);
-                    Entities.TryAdd(s,1);
-                    EntityMap[pt.X, pt.Y] = s;
-                    if (!ParentMission.Soldiers.Contains(s)) ParentMission.Soldiers.Add(s);
-                    CalculatePlayerVisibility();
-                    s.OnMission = true;
+                    PlaceSoldierOnTile(s, pt);
                     return;
                 }
             }
@@ -1051,19 +1043,33 @@ namespace SpaceMercs {
         public void AddSoldierAtExit(Soldier s) {
             foreach (Point pt in ExitLocations) {
                 if (EntityMap[pt.X, pt.Y] == null) {
-                    s.SetLocation(pt);
-                    s.SetFacing(Utils.Direction.North);
-                    if (!s.OnMission) s.ResetForBattle();
-                    s.UpdateVisibility(this);
-                    Entities.TryAdd(s,1);
-                    EntityMap[pt.X, pt.Y] = s;
-                    if (!ParentMission.Soldiers.Contains(s)) ParentMission.Soldiers.Add(s);
-                    CalculatePlayerVisibility();
-                    s.OnMission = true;
+                    PlaceSoldierOnTile(s, pt);
                     return;
                 }
             }
             throw new Exception("Cannot place soldier"); // Can't do it
+        }
+        public Point TransitionAnchor(bool exit) {
+            return exit ? new Point(EndX, EndY) : new Point(StartX, StartY);
+        }
+        public bool TryPlaceSoldierAtTransitionOffset(Soldier s, int dx, int dy, bool atExit) {
+            Point anchor = TransitionAnchor(atExit);
+            Point pt = new Point(anchor.X + dx, anchor.Y + dy);
+            HashSet<Point> tiles = atExit ? ExitLocations : EntryLocations;
+            if (!tiles.Contains(pt) || EntityMap[pt.X, pt.Y] != null) return false;
+            PlaceSoldierOnTile(s, pt);
+            return true;
+        }
+        private void PlaceSoldierOnTile(Soldier s, Point pt) {
+            s.SetLocation(pt);
+            s.SetFacing(Utils.Direction.North);
+            if (!s.OnMission) s.ResetForBattle();
+            s.UpdateVisibility(this);
+            Entities.TryAdd(s, 1);
+            EntityMap[pt.X, pt.Y] = s;
+            if (!ParentMission.Soldiers.Contains(s)) ParentMission.Soldiers.Add(s);
+            CalculatePlayerVisibility();
+            s.OnMission = true;
         }
         public void AddSoldierAtCurrentLocation(Soldier s) {
             s.OnMission = true;

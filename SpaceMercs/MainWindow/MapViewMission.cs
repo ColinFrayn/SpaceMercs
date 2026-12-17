@@ -1695,6 +1695,12 @@ namespace SpaceMercs.MainWindow {
             else return;
 
             if (newlev >= ThisMission.LevelCount) throw new Exception("Attempting to transition to illegal level");
+            bool descending = newlev > oldlev;
+            Point anchor = CurrentLevel.TransitionAnchor(descending);
+            List<(Soldier s, int dx, int dy)> formation = new();
+            foreach (Soldier s in ThisMission.Soldiers) {
+                formation.Add((s, s.X - anchor.X, s.Y - anchor.Y));
+            }
             CurrentLevel.RemoveAllSoldiers();
             ThisMission.SetCurrentLevel(newlev);
             bool isFirstTime = ThisMission.GetLevel(newlev) == null;
@@ -1706,10 +1712,17 @@ namespace SpaceMercs.MainWindow {
             DetectionMap = new bool[CurrentLevel.Width, CurrentLevel.Height];
             AoETiles.Clear();
 
-            // Update all soldiers
-            foreach (Soldier s in ThisMission.Soldiers) {
-                if (newlev > oldlev) CurrentLevel.AddSoldier(s);
+            // Land on the matching square of the 2x2 pad so the formation is kept.
+            // Anyone whose square is blocked falls back to the first free tile.
+            List<Soldier> unplaced = new();
+            foreach ((Soldier s, int dx, int dy) in formation) {
+                if (!CurrentLevel.TryPlaceSoldierAtTransitionOffset(s, dx, dy, atExit: !descending)) unplaced.Add(s);
+            }
+            foreach (Soldier s in unplaced) {
+                if (descending) CurrentLevel.AddSoldier(s);
                 else CurrentLevel.AddSoldierAtExit(s);
+            }
+            foreach (Soldier s in ThisMission.Soldiers) {
                 UpdateLevelAfterSoldierMove(s);
             }
             CentreView(ThisMission.Soldiers[0]);
