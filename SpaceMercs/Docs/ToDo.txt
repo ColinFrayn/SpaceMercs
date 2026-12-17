@@ -2,16 +2,7 @@
 ToDo List
 -------------------------------------------------
 
-Utility Items - Levels 1,5,9,13 get an extra slot (max 4)
-- Can only use an item that is in a utility item slot
-- Cannot switch in/out of a utility item slot in combat
-- Display on soldier panel and in TeamView / EquipmentView (how??? As equipped items?)
-- Handle them with load/save/equip/unequip
-- Loadout needs to also reload utility items (maybe refill e.g. grenades when leaving combat?)
-- Consider utility slot items as equipped for purposes of Foundry page
-
 Enhance lower soldier UI panel now that I removed buttons
-- Utility items
 - Status effects
 - Encumbrance effects??
 

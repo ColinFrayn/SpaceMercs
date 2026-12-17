@@ -1970,31 +1970,7 @@ namespace SpaceMercs {
                 TextRenderer.DrawWithOptions($"{(int)Shields}/{(int)MaxShields}", tro);
             }
 
-            // Encumbrance icon
-            // TODO - Make it look like a weight again
-            float encX = Const.GUIPanelWidth - 0.024f;
-            float encY = 0.055f;
-            float fract = (float)Math.Min(1.0, CalculateInventoryMass() / MaximumCarry);
-            prog.SetUniform("textureEnabled", false);
-            prog.SetUniform("flatColour", new Vector4(0.1f, 1f, 0.2f, Const.GUIAlpha));
-            Matrix4 pTranslateM = Matrix4.CreateTranslation(encX, encY, Const.DoodadLayer);
-            pScaleM = Matrix4.CreateScale(0.021f, -0.021f * (float)Math.Min(0.5, fract) * 2f, 1f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Flat.BindAndDraw();
-
-            if (fract > 0.5) {
-                prog.SetUniform("flatColour", new Vector4(1f, 0.1f, 0.1f, Const.GUIAlpha));
-                pScaleM = Matrix4.CreateScale(0.021f, -0.021f * (fract - 0.5f) * 2f, 1f);
-                prog.SetUniform("model", pScaleM * pTranslateM);
-                GL.UseProgram(prog.ShaderProgramHandle);
-                Square.Flat.BindAndDraw();
-            }
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, Const.GUIAlpha));
-            pScaleM = Matrix4.CreateScale(0.021f, -0.021f, 1f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Lines.BindAndDraw();
+            DrawEncumbranceStack(prog);
 
             if (bSelected) DrawUtilitySlotIcons(prog, utilityHover);
         }
@@ -2043,7 +2019,7 @@ namespace SpaceMercs {
                     }
                 }
                 if (showHover) DrawUtilityHoverBand(prog, x, y, size);
-                else DrawPanelFrame(prog, x, y, size, frame);
+                else DrawPanelFrame(prog, x, y, size, size, frame);
             }
         }
         private static void DrawUtilityHoverBand(ShaderProgram prog, float x, float y, float size) {
@@ -2074,10 +2050,35 @@ namespace SpaceMercs {
                 Square.Flat.BindAndDraw();
             }
         }
-        private static void DrawPanelFrame(ShaderProgram prog, float x, float y, float size, Vector4 colour) {
+        private void DrawEncumbranceStack(ShaderProgram prog) {
+            const int plates = 4;
+            const float plateW = 0.020f;
+            const float plateH = 0.0042f;
+            const float gap = 0.0016f;
+            float carry = (float)MaximumCarry;
+            float load = carry <= 0f ? 0f : Math.Clamp((float)(CalculateInventoryMass() / carry), 0f, 1f);
+            int filled = load <= 0f ? 0 : (int)Math.Ceiling(load * plates);
+            Vector4 ink = load < 0.5f
+                ? new Vector4(0.15f, 0.9f, 0.25f, 1f)
+                : load < 0.85f
+                    ? new Vector4(0.95f, 0.82f, 0.15f, 1f)
+                    : new Vector4(0.95f, 0.22f, 0.15f, 1f);
+            float x = Const.GUIPanelWidth - plateW - 0.003f;
+            float y = 0.046f;
+            prog.SetUniform("textureEnabled", false);
+            prog.SetUniform("lightEnabled", false);
+            for (int i = 0; i < plates; i++) {
+                int fromBottom = plates - 1 - i;
+                bool on = fromBottom < filled;
+                DrawPanelQuad(prog, x, y, plateW, plateH, on ? ink : new Vector4(0.1f, 0.1f, 0.1f, 0.9f), false, default);
+                DrawPanelFrame(prog, x, y, plateW, plateH, on ? ink : new Vector4(0.55f, 0.55f, 0.55f, 0.95f));
+                y += plateH + gap;
+            }
+        }
+        private static void DrawPanelFrame(ShaderProgram prog, float x, float y, float w, float h, Vector4 colour) {
             prog.SetUniform("textureEnabled", false);
             prog.SetUniform("flatColour", colour);
-            prog.SetUniform("model", Matrix4.CreateScale(size, size, 1f) * Matrix4.CreateTranslation(x, y, 0.03f));
+            prog.SetUniform("model", Matrix4.CreateScale(w, h, 1f) * Matrix4.CreateTranslation(x, y, 0.03f));
             GL.UseProgram(prog.ShaderProgramHandle);
             Square.Lines.BindAndDraw();
         }
