@@ -644,6 +644,147 @@ namespace SpaceMercs {
             return ForgetSkillResult.Forgotten;
         }
 
+        public int CountBuildable(ItemType thisItem) {
+            int count = 999;
+            foreach (MaterialType mat in thisItem.Materials.Keys) {
+                int req = thisItem.Materials[mat];
+                int num = CountMaterial(mat);
+                int amount = num / req;
+                if (amount < count) count = amount;
+            }
+            return count;
+        }
+        public Dictionary<MaterialType, int> GetMissingMaterials(IReadOnlyDictionary<MaterialType, int> mats) {
+            Dictionary<MaterialType, int> missing = new();
+            foreach (MaterialType mt in mats.Keys) {
+                int num = mats[mt];
+                int count = CountMaterial(mt);
+                if (count < num) missing.Add(mt, count);
+            }
+            return missing;
+        }
+        public sealed class ConstructionJob {
+            public required ItemType Type { get; init; }
+            public required Dictionary<MaterialType, int> Materials { get; init; }
+            public MaterialType? ArmourMaterial { get; init; }
+            public required Soldier Crafter { get; init; }
+            public int Skill { get; init; }
+            public int AIBoost { get; init; }
+            public int TotalSkill => Skill + AIBoost;
+            public double Chance { get; init; }
+        }
+        public enum PrepareConstructionResult { Ready, NoSkill, ArmourMaterialTooWeak }
+        public PrepareConstructionResult TryPrepareConstruction(ItemType newType, Dictionary<MaterialType, int> mats, MaterialType? armourMat, out ConstructionJob? job) {
+            job = null;
+            if (newType is ArmourType at && armourMat is not null && armourMat.MaxLevel < at.MinMatLvl) {
+                return PrepareConstructionResult.ArmourMaterialTooWeak;
+            }
+            int maxlev = GetMaxSkillByItemType(newType);
+            if (maxlev == 0) return PrepareConstructionResult.NoSkill;
+            int aiboost = PlayerShip.AIBoost;
+            Soldier s = GetSoldierWithMaxSkillByItemType(newType);
+            int TotalSkill = maxlev + aiboost;
+            IEquippable preview = newType switch {
+                ArmourType at2 => new Armour(at2, armourMat!, 0),
+                WeaponType wt => new Weapon(wt, 0),
+                _ => new Equipment(newType)
+            };
+            job = new ConstructionJob {
+                Type = newType,
+                Materials = mats,
+                ArmourMaterial = armourMat,
+                Crafter = s,
+                Skill = maxlev,
+                AIBoost = aiboost,
+                Chance = Utils.ConstructionChance(preview.BuildDiff, TotalSkill)
+            };
+            return PrepareConstructionResult.Ready;
+        }
+        public IEquippable? ExecuteConstruction(ConstructionJob job) {
+            foreach (KeyValuePair<MaterialType, int> tp in job.Materials) {
+                RemoveMaterial(tp.Key, tp.Value);
+            }
+
+            IEquippable newItem = job.Type switch {
+                ArmourType at2 => new Armour(at2, job.ArmourMaterial!, 0),
+                WeaponType wt => new Weapon(wt, 0),
+                _ => new Equipment(job.Type)
+            };
+
+            Random rnd = new Random();
+            double r = rnd.NextDouble() * 100.0;
+            if (r > job.Chance) return null;
+
+            if (Const.AllowFabricationOfHigherLevelItems && (job.Type is ArmourType || job.Type is WeaponType)) {
+                int lvl = 1;
+                do {
+                    if (job.Type is ArmourType && job.ArmourMaterial != null && lvl > job.ArmourMaterial.MaxLevel) break;
+                    IEquippable upgradedItem = job.Type switch {
+                        ArmourType at2 => new Armour(at2, job.ArmourMaterial!, lvl),
+                        WeaponType wt => new Weapon(wt, lvl),
+                        _ => throw new Exception($"Illegal item type in fabrication level enhancement: {job.Type}")
+                    };
+                    double ugChance = Utils.ConstructionChance(upgradedItem.BuildDiff, job.TotalSkill);
+                    double ugRand = rnd.NextDouble() * 100.0;
+                    if (ugRand > ugChance) break;
+                    newItem = upgradedItem;
+                    lvl++;
+                } while (lvl < 4);
+            }
+
+            return newItem;
+        }
+        public Dictionary<IItem, int> DismantleHeldItem(Soldier? s, IEquippable eq, bool bEquipped) {
+            int maxlev = GetMaxSkillByItem(eq);
+            int aiboost = PlayerShip.AIBoost;
+            Dictionary<IItem, int> dRemains = Utils.DismantleEquipment(eq, maxlev + aiboost);
+            if (s is null) {
+                RemoveItemFromStores(eq);
+            }
+            else {
+                if (bEquipped) s.Unequip(eq);
+                s.DestroyItem(eq);
+            }
+            foreach (IItem r in dRemains.Keys) {
+                AddItem(r, dRemains[r]);
+            }
+            return dRemains;
+        }
+        public int DismantleHeldItems(IEnumerable<(Soldier? Soldier, IItem Item, bool Equipped)> items, out Dictionary<IItem, int> dTotalRemains) {
+            int noskill = 0;
+            dTotalRemains = new();
+            foreach ((Soldier? s, IItem it, bool bEquipped) in items) {
+                if (it is not IEquippable eq) continue;
+                int count = 0;
+                if (s is null) {
+                    count = CountItemsInStores(eq);
+                }
+                else {
+                    if (bEquipped) count = 1;
+                    else count = s.CountItem(it);
+                }
+                int maxlev = GetMaxSkillByItem(it);
+                if (maxlev == 0) { noskill++; continue; }
+                int aiboost = PlayerShip.AIBoost;
+                Dictionary<IItem, int> dRemains = Utils.DismantleEquipment(eq, maxlev + aiboost, count);
+                foreach (IItem rem in dRemains.Keys) {
+                    dTotalRemains.TryAdd(rem, 0);
+                    dTotalRemains[rem] += dRemains[rem];
+                }
+                if (s is null) {
+                    RemoveItemFromStores(eq, count);
+                }
+                else {
+                    if (bEquipped) s.Unequip(eq);
+                    s.DestroyItem(eq, count);
+                }
+            }
+            foreach (IItem r in dTotalRemains.Keys) {
+                AddItem(r, dTotalRemains[r]);
+            }
+            return noskill;
+        }
+
         public void ShowStatistics(ShowMessageDelegate showMessage) {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("Team Statistics");

@@ -80,13 +80,7 @@
                 if (!thisItem.CanBuild(playerRace)) return;
 
                 // How many can we build?
-                int count = 999;
-                foreach (MaterialType mat in thisItem.Materials.Keys) {
-                    int req = thisItem.Materials[mat];
-                    int num = PlayerTeam.CountMaterial(mat);
-                    int amount = num / req;
-                    if (amount < count) count = amount;
-                }
+                int count = PlayerTeam.CountBuildable(thisItem);
                 // Filter out if count==0 and checkbox says not to display
                 if (count == 0 && cbHideUnbuildable.Checked) return;
                 // Add this row
@@ -195,17 +189,13 @@
 
             // Make sure we can make it
             Dictionary<MaterialType, int> mats = new Dictionary<MaterialType, int>(newType.Materials);
-            string strMissing = "Insufficient materials available. Requirements:";
-            bool bOK = true;
-            foreach (MaterialType mt in mats.Keys) {
-                int num = mats[mt];
-                int count = PlayerTeam.CountMaterial(mt);
-                if (count < num) {
-                    bOK = false;
-                    strMissing += "\n" + mt.Name + " (" + count + "/" + num + ")";
+            Dictionary<MaterialType, int> missing = PlayerTeam.GetMissingMaterials(mats);
+            if (missing.Count > 0) {
+                string strMissing = "Insufficient materials available. Requirements:";
+                foreach (MaterialType mt in mats.Keys) {
+                    if (!missing.ContainsKey(mt)) continue;
+                    strMissing += "\n" + mt.Name + " (" + missing[mt] + "/" + mats[mt] + ")";
                 }
-            }
-            if (!bOK) {
                 MessageBox.Show(strMissing);
                 return;
             }
@@ -221,70 +211,31 @@
                 int asz = at.BaseMaterialRequirements;
                 if (mats.ContainsKey(armourMat)) mats[armourMat] += asz;
                 else mats.Add(armourMat, asz);
-                if (armourMat.MaxLevel < at.MinMatLvl) return;
             }
 
-            // Get construction skill
-            int maxlev = PlayerTeam.GetMaxSkillByItemType(newType);
-            if (maxlev == 0) {
+            Team.PrepareConstructionResult prepare = PlayerTeam.TryPrepareConstruction(newType, mats, armourMat, out Team.ConstructionJob? job);
+            if (prepare == Team.PrepareConstructionResult.ArmourMaterialTooWeak) return;
+            if (prepare == Team.PrepareConstructionResult.NoSkill) {
                 MessageBox.Show("Nobody has the required skill to perform that action!");
                 return;
             }
-            int aiboost = PlayerTeam.PlayerShip.AIBoost;
-            Soldier s = PlayerTeam.GetSoldierWithMaxSkillByItemType(newType);
-            int TotalSkill = maxlev + aiboost;
-
-            // Generate the item
-            IEquippable? newItem = newType switch {
-                ArmourType at2 => new Armour(at2, armourMat!, 0),
-                WeaponType wt => new Weapon(wt, 0),
-                _ => new Equipment(newType)
-            };
-
-            // Get chance to build
-            double ItemLevel = newItem.BuildDiff;
-            double chance = Utils.ConstructionChance(ItemLevel, TotalSkill);
+            if (job is null) return;
 
             // Are you sure?
-            string strReally = $"Really construct {newType.Name}?\nSoldier = {s.Name} ({maxlev}{(aiboost > 0 ? "+" + aiboost : string.Empty)})\nChance of success = {chance.ToString("N2")}%";
+            string strReally = $"Really construct {newType.Name}?\nSoldier = {job.Crafter.Name} ({job.Skill}{(job.AIBoost > 0 ? "+" + job.AIBoost : string.Empty)})\nChance of success = {job.Chance.ToString("N2")}%";
             strReally += "\n\nMaterials:";
             foreach (MaterialType mt in mats.Keys) {
                 strReally += mt.Name + " [" + mats[mt] + "]\n";
             }
             if (MessageBox.Show(strReally, "Really Construct?", MessageBoxButtons.YesNo) == DialogResult.No) return;
 
-            // Delete raw materials
-            foreach (KeyValuePair<MaterialType, int> tp in mats) {
-                PlayerTeam.RemoveMaterial(tp.Key, tp.Value);
-            }
-
-            // Check if construction worked ok
-            Random rnd = new Random();
-            double r = rnd.NextDouble() * 100.0;
-            if (r > chance) {
+            IEquippable? newItem = PlayerTeam.ExecuteConstruction(job);
+            if (newItem is null) {
                 MessageBox.Show("Construction failed! Base materials have been destroyed.");
                 SetupConstructionDataGrid();
                 dgConstruct.Rows[iRowNo].Selected = true;
                 dgConstruct.FirstDisplayedScrollingRowIndex = iScroll;
                 return;
-            }
-
-            // Boost item level based on skill of fabricator
-            if (Const.AllowFabricationOfHigherLevelItems && (newType is ArmourType || newType is WeaponType)) {
-                int lvl = 1;
-                do {
-                    if (newType is ArmourType && armourMat != null && lvl > armourMat.MaxLevel) break;
-                    IEquippable upgradedItem = newType switch {
-                        ArmourType at2 => new Armour(at2, armourMat!, lvl),
-                        WeaponType wt => new Weapon(wt, lvl),
-                        _ => throw new Exception($"Illegal item type in fabrication level enhancement: {newType}")
-                    };
-                    double ugChance = Utils.ConstructionChance(upgradedItem.BuildDiff, TotalSkill);
-                    double ugRand = rnd.NextDouble() * 100.0;
-                    if (ugRand > ugChance) break;
-                    newItem = upgradedItem;
-                    lvl++;
-                } while (lvl < 4);
             }
 
             // Announce
@@ -353,18 +304,10 @@
             Soldier ssk = PlayerTeam.GetSoldierWithMaxSkillByItem(it);
             int aiboost = PlayerTeam.PlayerShip.AIBoost;
             if (MessageBox.Show($"Really dismantle your {eq.Name}?\nSoldier = {ssk.Name} ({maxlev}{(aiboost > 0 ? "+" + aiboost : string.Empty)})\nThis will destroy it irreversibly!", "Really Dismantle?", MessageBoxButtons.YesNo) == DialogResult.No) return;
-            Dictionary<IItem, int> dRemains = Utils.DismantleEquipment(eq, maxlev + aiboost);
-            if (s is null) {
-                PlayerTeam.RemoveItemFromStores(eq);
-            }
-            else {
-                if (bEquipped) s.Unequip(eq);
-                s.DestroyItem(eq);
-            }
+            Dictionary<IItem, int> dRemains = PlayerTeam.DismantleHeldItem(s, eq, bEquipped);
             SoundEffects.PlaySound("Dismantle");
             string strRemains = "Materials obtained:";
             foreach (IItem r in dRemains.Keys) {
-                PlayerTeam.AddItem(r, dRemains[r]);
                 strRemains += "\n" + r.Name + " [" + dRemains[r] + "]";
             }
             if (dRemains.Count == 0) strRemains += "\nNone";
@@ -380,43 +323,11 @@
             }
             if (tpSelected.Count == 0) return;
             if (MessageBox.Show("Really dismantle all these items? This will destroy them irreversibly!", "Really Dismantle?", MessageBoxButtons.YesNo) == DialogResult.No) return;
-            int noskill = 0;
-
-            Dictionary<IItem, int> dTotalRemains = new();
-            foreach (Tuple<Soldier?, IItem, bool> tp in tpSelected) {
-                Soldier? s = tp.Item1;
-                IItem it = tp.Item2;
-                if (it is not IEquippable eq) continue;
-                bool bEquipped = tp.Item3;
-                int count = 0;
-                if (s is null) {
-                    count = PlayerTeam.CountItemsInStores(eq);
-                }
-                else {
-                    if (bEquipped) count = 1;
-                    else count = s.CountItem(it);
-                }
-                int maxlev = PlayerTeam.GetMaxSkillByItem(it);
-                if (maxlev == 0) { noskill++; continue; } // Can't dismantle this one
-                int aiboost = PlayerTeam.PlayerShip.AIBoost;
-                Dictionary<IItem, int> dRemains = Utils.DismantleEquipment(eq, maxlev + aiboost, count);
-                foreach (IItem rem in dRemains.Keys) {
-                    dTotalRemains.TryAdd(rem, 0);
-                    dTotalRemains[rem] += dRemains[rem];
-                }
-                if (s is null) {
-                    PlayerTeam.RemoveItemFromStores(eq, count);
-                }
-                else {
-                    if (bEquipped) s.Unequip(eq);
-                    s.DestroyItem(eq, count);
-                }
-            }
+            int noskill = PlayerTeam.DismantleHeldItems(tpSelected.Select(tp => (tp.Item1, tp.Item2, tp.Item3)), out Dictionary<IItem, int> dTotalRemains);
             if (noskill > 0) MessageBox.Show($"Found {noskill} items for which your team does not possess the necessary skill to dismantle");
             SoundEffects.PlaySound("Dismantle");
             string strRemains = "Materials obtained:";
             foreach (IItem r in dTotalRemains.Keys) {
-                PlayerTeam.AddItem(r, dTotalRemains[r]);
                 strRemains += "\n" + r.Name + " [" + dTotalRemains[r] + "]";
             }
             if (dTotalRemains.Count == 0) strRemains += "\nNone";
