@@ -2,6 +2,10 @@
 ToDo List
 -------------------------------------------------
 
+Refactor to separate C# logic from UI
+
+Set up a browser UI?
+
 Enhance lower soldier UI panel
 - Status effects?
 

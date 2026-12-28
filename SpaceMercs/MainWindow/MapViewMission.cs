@@ -1181,7 +1181,7 @@ namespace SpaceMercs.MainWindow {
                     float localY = (float)(MousePosition.Y / (double)Size.Y) - sy;
                     utilityHover = s.UtilitySlotAt(localX, localY);
                 }
-                s.DisplaySoldierDetails(prog, sx, sy, SelectedEntity == s, hover == s, Aspect, utilityHover);
+                SoldierRenderer.DisplayDetails(s, prog, sx, sy, SelectedEntity == s, hover == s, Aspect, utilityHover);
                 sy += PanelHeight + Const.GUIPanelGap;
             }
         }
