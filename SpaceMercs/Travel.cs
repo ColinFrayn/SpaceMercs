@@ -649,13 +649,13 @@ namespace SpaceMercs {
             Matrix4 scaleM = Matrix4.CreateScale(-0.005f / ParentView.Aspect, 0.005f, 0.005f);
             Matrix4 rotateM = Matrix4.CreateRotationZ(-(float)Math.Atan((yRight - yLeft) / (fSep * YScale)));
             prog.SetUniform("view", rotateM * scaleM * translateM);
-            if (PlayerTeam.PlayerShip.Hull > 0) PlayerTeam.PlayerShip.DrawBattle(prog);
+            if (PlayerTeam.PlayerShip.Hull > 0) ShipRenderer.DrawBattle(PlayerTeam.PlayerShip, prog);
             // Enemy Ship
             translateM = Matrix4.CreateTranslation(0.54f + fSpace, ShipYPos + yRight * Const.DrawBattleScale * YScale, 0f);
             scaleM = Matrix4.CreateScale(0.005f / ParentView.Aspect, 0.005f, 0.005f);
             rotateM = Matrix4.CreateRotationZ((float)Math.Atan((yRight - yLeft) / (fSep * YScale)));
             prog.SetUniform("view", rotateM * scaleM * translateM);
-            if (PlayerTeam.CurrentMission.ShipTarget.Hull > 0) PlayerTeam.CurrentMission.ShipTarget.DrawBattle(prog);
+            if (PlayerTeam.CurrentMission.ShipTarget.Hull > 0) ShipRenderer.DrawBattle(PlayerTeam.CurrentMission.ShipTarget, prog);
 
             // Draw weapon shots (Blue = player, red = enemy, width = power) and Frag
             UpdateShotLines();

@@ -120,7 +120,7 @@ namespace SpaceMercs.MainWindow {
 
             // Draw the ship
             GL.Disable(EnableCap.DepthTest);
-            PlayerTeam.PlayerShip.DrawSchematic(fullShaderProgram, irHover, bHoverHull);
+            ShipRenderer.DrawSchematic(PlayerTeam.PlayerShip, fullShaderProgram, irHover, bHoverHull);
 
             // Draw any static GUI elements
             ShowShipGUI();
