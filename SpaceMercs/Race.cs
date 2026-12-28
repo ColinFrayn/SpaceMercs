@@ -2,6 +2,7 @@
 using System.IO;
 using SpaceMercs.Items;
 using OpenTK.Mathematics;
+using static SpaceMercs.Delegates;
 
 namespace SpaceMercs {
     public class Race {
@@ -147,14 +148,14 @@ namespace SpaceMercs {
                 cl.CheckGrowth(clock);
             }
         }
-        internal void CheckColonySeeds(GUIMessageBox msgBox, TimeSpan tDiff, GlobalClock clock) {
+        internal void CheckColonySeeds(ShowMessageDelegate showMessage, TimeSpan tDiff, GlobalClock clock) {
             // Take a copy as we may modify the original
             List<Colony> backup = new List<Colony>(Colonies);
             foreach (Colony cl in backup) {
-                cl.UpdateSeedProgress(msgBox, tDiff, clock);
+                cl.UpdateSeedProgress(showMessage, tDiff, clock);
             }
         }
-        internal void CheckForNewColonySystems(GUIMessageBox msgBox, GlobalClock clock) {
+        internal void CheckForNewColonySystems(ShowMessageDelegate showMessage, GlobalClock clock) {
             HashSet<Star> nearestUncolonisedStars = new HashSet<Star>();
             double daysSinceLast = (clock.CurrentTime - LastExpandCheck).TotalDays;
             Star stHome = HomePlanet.GetSystem();
@@ -192,7 +193,7 @@ namespace SpaceMercs {
                     Colonise(candidate);
                     if (isPlayer) {
                         candidate.SetVisited();
-                        msgBox.PopupMessage($"The {Name} Race has colonised a new system at {candidate.PrintCoordinates()}");
+                        showMessage($"The {Name} Race has colonised a new system at {candidate.PrintCoordinates()}", null);
                     }
                     return;
                 }

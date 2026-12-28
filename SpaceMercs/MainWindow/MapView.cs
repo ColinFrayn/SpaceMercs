@@ -816,9 +816,9 @@ namespace SpaceMercs.MainWindow {
 
             // Go through all races and check colonies for growth. etc.
             foreach (Race rc in StaticData.Races) {
-                if (!rc.IsPlayer) rc.CheckForNewColonySystems(msgBox, Clock);
+                if (!rc.IsPlayer) rc.CheckForNewColonySystems(msgBox.PopupMessage, Clock);
                 rc.CheckGrowthForAllColonies(Clock);
-                rc.CheckColonySeeds(msgBox, tDiff, Clock);
+                rc.CheckColonySeeds(msgBox.PopupMessage, tDiff, Clock);
                 rc.CheckResearch(tDiff, maxLevel);
             }
 

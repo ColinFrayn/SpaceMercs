@@ -4,6 +4,7 @@ using SpaceMercs.Graphics;
 using SpaceMercs.Graphics.Shapes;
 using System.IO;
 using System.Xml;
+using static SpaceMercs.Delegates;
 
 namespace SpaceMercs {
     public class Colony {
@@ -215,7 +216,7 @@ namespace SpaceMercs {
             dtNextGrowth -= tDiff;
             CheckGrowth(clock);
         }
-        internal void UpdateSeedProgress(GUIMessageBox msgBox, TimeSpan tDiff, GlobalClock clock) {
+        internal void UpdateSeedProgress(ShowMessageDelegate showMessage, TimeSpan tDiff, GlobalClock clock) {
             if (!CanSeed) return;
             Random rand = new Random();
 
@@ -227,7 +228,7 @@ namespace SpaceMercs {
                     if (Owner.IsPlayer) {
                         string sysName = Location.GetSystem().Name;
                         if (string.IsNullOrEmpty(sysName)) sysName = Location.GetSystem().PrintCoordinates();
-                        msgBox.PopupMessage($"The {Owner.Name} Race has founded a new colony in system {sysName}");
+                        showMessage($"The {Owner.Name} Race has founded a new colony in system {sysName}", null);
                     }
                     SeedProgress = 0d;
                 }
