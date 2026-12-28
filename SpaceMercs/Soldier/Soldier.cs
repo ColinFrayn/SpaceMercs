@@ -1,6 +1,5 @@
 ﻿using OpenTK.Graphics.OpenGL;
 using OpenTK.Mathematics;
-using SpaceMercs.Dialogs;
 using SpaceMercs.Graphics;
 using SpaceMercs.Graphics.Shapes;
 using SpaceMercs.Items;
@@ -542,11 +541,6 @@ namespace SpaceMercs {
                     showMessage(researchMsg, null);
                 }
             }
-        }
-        public void UpgradeStat() {
-            ChooseStat cs = new ChooseStat(this);
-            cs.ShowDialog(new Form { TopMost = true });
-            CalculateMaxStats();
         }
         public static int ExperienceRequiredToReachLevel(int lev) {
             if (lev < 2) return 0;

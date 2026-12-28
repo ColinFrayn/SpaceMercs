@@ -2,9 +2,8 @@
 ToDo List
 -------------------------------------------------
 
-Enhance lower soldier UI panel now that I removed buttons
-- Status effects
-- Encumbrance effects??
+Enhance lower soldier UI panel
+- Status effects?
 
 ==================================================================================================================
 

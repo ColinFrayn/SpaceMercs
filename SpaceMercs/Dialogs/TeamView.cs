@@ -539,7 +539,8 @@ namespace SpaceMercs.Dialogs {
             Soldier? s = SelectedSoldier();
             if (s is null) return;
             if (s.PointsToSpend == 0) return;
-            s.UpgradeStat();
+            ChooseStat cs = new ChooseStat(s);
+            cs.ShowDialog(new Form { TopMost = true });
             ShowSelectedSoldierDetails();
         }
 
