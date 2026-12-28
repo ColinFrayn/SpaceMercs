@@ -333,7 +333,7 @@ namespace SpaceMercs {
         public override void DrawBaseIcon(ShaderProgram prog) {
             if (Colony is null) return;
             float scale = Const.PlanetScale * 1.8f;
-            Colony.DrawBaseIcon(prog, scale);
+            ColonyRenderer.DrawBaseIcon(Colony, prog, scale);
         }
         public override void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds) {
             float scale = DrawScale * Const.PlanetScale;
