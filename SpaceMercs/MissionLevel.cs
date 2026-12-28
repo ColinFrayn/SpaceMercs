@@ -1,7 +1,4 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
+﻿using OpenTK.Mathematics;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
@@ -28,7 +25,6 @@ namespace SpaceMercs {
         private IEntity?[,] EntityMap;
         private int HoverX = -1, HoverY = -1;
         private Random rand = new Random();
-        private const float TexEpsilon = 0.01f;
         public Point LocationToDefend {
             get {
                 return EntryLocations.FirstOrDefault();
@@ -116,10 +112,30 @@ namespace SpaceMercs {
             }
         }
         public bool IsLowestLevel => LevelID == ParentMission.LevelCount - 1;
+        public bool Initialised { get { return bInitialised; } }
+        public IReadOnlyCollection<Point> EntryPoints { get { return EntryLocations; } }
+        public IReadOnlyCollection<Point> ExitPoints { get { return ExitLocations; } }
+        public IReadOnlyDictionary<Point, Stash> GroundItems { get { return Items; } }
+        public IReadOnlyDictionary<Point, Trap> GroundTraps { get { return Traps; } }
+        public IEnumerable<IEntity> AllEntities { get { return Entities.Keys; } }
 
         // Public access to entities sorted by type
         public IReadOnlyCollection<Creature> Creatures { get { return Entities.Keys.OfType<Creature>().ToList().AsReadOnly(); } }
         public IReadOnlyCollection<Soldier> Soldiers { get { return Entities.Keys.OfType<Soldier>().ToList().AsReadOnly(); } }
+
+        public int[,] GetTextureCoords() {
+            if (TextureCoords is null) GenerateTextures();
+            if (TextureCoords is null) throw new Exception("Could not generate textures");
+            return TextureCoords;
+        }
+        private void GenerateTextures() {
+            TextureCoords = new int[Width, Height];
+            for (int y = 0; y < Height; y++) {
+                for (int x = 0; x < Width; x++) {
+                    TextureCoords[x, y] = rand.Next(16);
+                }
+            }
+        }
 
         // These are used for map generation only (can be ignored after this point)
         private int[,] RoomMap; // Only used for dungeon map generation
@@ -298,320 +314,6 @@ namespace SpaceMercs {
 
             file.WriteLine("</MissionLevel>");
         }
-
-        #region Display
-        public void DisplayMap(ShaderProgram prog) {
-            if (!bInitialised) return;
-            prog.SetUniform("textureEnabled", true);
-            GL.ActiveTexture(TextureUnit.Texture0);
-            GL.Disable(EnableCap.DepthTest);
-
-            DisplayTiles(prog);            
-            DisplayDoors(prog);
-
-            // Entry/exit locations
-            foreach (Point p in EntryLocations) DrawEntryLocation(prog, p);
-            foreach (Point p in ExitLocations) {
-                if (IsLowestLevel) {
-                    // This must be a Countdown mission. So this is not stairs down, but a target location.
-                    DrawTargetLocation(prog, p);
-                }
-                else {
-                    // Normal level, so this must be stairs down
-                    DrawExitLocation(prog, p);
-                }
-            }
-
-            DrawFogOfWar(prog);
-        }
-        private void DisplayDoors(ShaderProgram prog) {
-            // Draw all doors
-            prog.SetUniform("textureEnabled", false);
-            GL.Enable(EnableCap.Blend);
-            for (int y = 0; y < Height; y++) {
-                for (int x = 0; x < Width; x++) {
-                    if (!Const.DEBUG_VISIBLE_ALL && !Explored[x, y]) continue;                    
-                    if (Map[x, y] == TileType.DoorVertical || Map[x, y] == TileType.DoorHorizontal) prog.SetUniform("flatColour", new Vector4(0.6f, 0.4f, 0.1f, 1f));
-                    else if (Map[x, y] == TileType.SecretDoorVertical || Map[x, y] == TileType.SecretDoorHorizontal) prog.SetUniform("flatColour", new Vector4(0.9f, 0.8f, 0f, 1f));
-                    else if (Map[x, y] == TileType.OpenDoorVertical || Map[x, y] == TileType.OpenDoorHorizontal) prog.SetUniform("flatColour", new Vector4(0.6f, 0.4f, 0.1f, 0.2f));
-                    // Draw it
-                    if (Map[x, y] == TileType.DoorVertical || Map[x, y] == TileType.OpenDoorVertical || (Const.DEBUG_VISIBLE_ALL && Map[x, y] == TileType.SecretDoorVertical)) {
-                        Matrix4 pTranslateM = Matrix4.CreateTranslation(x + 0.2f, y, Const.DoodadLayer);
-                        Matrix4 pScaleM = Matrix4.CreateScale(0.6f, 1f, 1f);
-                        prog.SetUniform("model", pScaleM * pTranslateM);
-                        GL.UseProgram(prog.ShaderProgramHandle);
-                        Square.Flat.BindAndDraw();
-                    }
-                    else if (Map[x, y] == TileType.DoorHorizontal || Map[x, y] == TileType.OpenDoorHorizontal || (Const.DEBUG_VISIBLE_ALL && Map[x, y] == TileType.SecretDoorHorizontal)) {
-                        Matrix4 pTranslateM = Matrix4.CreateTranslation(x, y + 0.2f, Const.DoodadLayer);
-                        Matrix4 pScaleM = Matrix4.CreateScale(1f, 0.6f, 1f);
-                        prog.SetUniform("model", pScaleM * pTranslateM);
-                        GL.UseProgram(prog.ShaderProgramHandle);
-                        Square.Flat.BindAndDraw();
-                    }
-                }
-            }
-            GL.Disable(EnableCap.Blend);
-        }
-        private void DisplayTiles(ShaderProgram prog) {
-            if (TextureCoords is null) GenerateTextures();
-            // *still* null, so can't set up textures
-            if (TextureCoords is null) throw new Exception("Could not generate textures");
-            GL.Disable(EnableCap.Blend);
-
-            // We're using the same shader program and vertex details throughout, so bind them here once.
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Textured.Bind();
-
-            // Draw the visible terrain
-            int iLastID = -1;
-            int lastItc = -1;
-            int tw = -1, th = -1;
-            TileType? lastTile = null;
-            for (int y = 0; y < Height; y++) {
-                for (int x = 0; x < Width; x++) {
-                    if (!Const.DEBUG_VISIBLE_ALL && !Explored[x, y]) continue;
-                    if (Map[x, y] != lastTile) {
-                        TexDetails? det = Map[x, y] switch {
-                            TileType.Floor => Textures.GenerateFloorTexture(this),
-                            TileType.DoorVertical => Textures.GenerateFloorTexture(this),
-                            TileType.DoorHorizontal => Textures.GenerateFloorTexture(this),
-                            TileType.OpenDoorVertical => Textures.GenerateFloorTexture(this),
-                            TileType.OpenDoorHorizontal => Textures.GenerateFloorTexture(this),
-                            TileType.Wall => Textures.GenerateWallTexture(this, GetWallSides(x, y)),
-                            TileType.SecretDoorHorizontal => Textures.GenerateWallTexture(this, GetWallSides(x, y)),
-                            TileType.SecretDoorVertical => Textures.GenerateWallTexture(this, GetWallSides(x, y)),
-                            _ => null //throw new Exception("Unhandled texture requested : " + Map[x, y]),
-                        };
-                        if (det is null) continue;
-                        int iTexID = det.Value.ID;
-                        if (iTexID != iLastID) {
-                            GL.BindTexture(TextureTarget.Texture2D, iTexID);
-                            iLastID = iTexID;
-                            tw = det.Value.W / Textures.TileSize;
-                            th = det.Value.H / Textures.TileSize;
-                            prog.SetUniformFast("texScale", (1f / tw) - (TexEpsilon * 2f), (1f / th) - (TexEpsilon * 2f));
-                        }
-                    }
-                    // Setup the correct texture
-                    int itc = TextureCoords[x, y];
-                    if (itc != lastItc) {
-                        float tx = (float)((itc & 3) % tw) / (float)tw;
-                        float ty = (float)((itc / 4) % th) / (float)th;
-                        prog.SetUniformFast("texPos", tx + TexEpsilon, ty + TexEpsilon);
-                    }
-                    // Draw the tile at the correct place
-                    Matrix4 pTranslateM = Matrix4.CreateTranslation(x, y, Const.TileLayer);
-                    prog.SetUniformFast("model", pTranslateM);
-                    Square.Textured.Draw();
-                }
-            }
-            // Finally unbind the square vertex details
-            Square.Textured.Unbind();
-        }
-        private void GenerateTextures() {
-            TextureCoords = new int[Width, Height];
-            for (int y = 0; y < Height; y++) {
-                for (int x = 0; x < Width; x++) {
-                    TextureCoords[x, y] = rand.Next(16);
-                }
-            }
-        }
-        private Textures.WallSide GetWallSides(int x, int y) {
-            // Catch unexpected values
-            if (x < 0 || x >= Width || y < 0 || y >= Height) return Textures.AllSides;
-            if (!LooksLikeAWall(x, y)) return Textures.AllSides;
-
-            // Is there a floor tile in the eight neighbouring cells?
-            Textures.WallSide ws = 0;
-            if (x > 0 && !LooksLikeAWall(x - 1, y)) ws |= Textures.WallSide.Left;
-            if (x < Width - 1 && !LooksLikeAWall(x + 1, y)) ws |= Textures.WallSide.Right;
-            if (y > 0 && !LooksLikeAWall(x, y - 1)) ws |= Textures.WallSide.Up;
-            if (y < Height - 1 && !LooksLikeAWall(x, y + 1)) ws |= Textures.WallSide.Down;
-            if (x > 0 && y > 0 && !LooksLikeAWall(x - 1, y - 1)) ws |= Textures.WallSide.UpLeft;
-            if (x < Width - 1 && y > 0 && !LooksLikeAWall(x + 1, y - 1)) ws |= Textures.WallSide.UpRight;
-            if (x > 0 && y < Height - 1 && !LooksLikeAWall(x - 1, y + 1)) ws |= Textures.WallSide.DownLeft;
-            if (x < Width - 1 && y < Height - 1 && !LooksLikeAWall(x + 1, y + 1)) ws |= Textures.WallSide.DownRight;
-            return ws;
-        }
-        private void DrawEntryLocation(ShaderProgram prog, Point p) {
-            if (!Const.DEBUG_VISIBLE_ALL && !Explored[p.X, p.Y]) return;
-            prog.SetUniform("textureEnabled", false);
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 0f, 1f));
-            Matrix4 pTranslateM = Matrix4.CreateTranslation(p.X + 0.1f, p.Y + 0.1f, Const.DoodadLayer);
-            Matrix4 pScaleM = Matrix4.CreateScale(0.8f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Flat.BindAndDraw();
-
-            prog.SetUniform("flatColour", new Vector4(0.3f, 0.3f, 0.3f, 1f));
-            pTranslateM = Matrix4.CreateTranslation(p.X + 0.5f, p.Y + 0.3f, Const.DoodadLayer);
-            pScaleM = Matrix4.CreateScale(0.3f, 0.4f, 1f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Triangle.Flat.BindAndDraw();
-        }
-        private void DrawExitLocation(ShaderProgram prog, Point p) {
-            if (!Const.DEBUG_VISIBLE_ALL && !Explored[p.X, p.Y]) return;
-            prog.SetUniform("textureEnabled", false);
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 0f, 1f));
-            Matrix4 pTranslateM = Matrix4.CreateTranslation(p.X + 0.1f, p.Y + 0.1f, Const.DoodadLayer);
-            Matrix4 pScaleM = Matrix4.CreateScale(0.8f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Flat.BindAndDraw();
-
-            prog.SetUniform("flatColour", new Vector4(0.3f, 0.3f, 0.3f, 1f));
-            pTranslateM = Matrix4.CreateTranslation(p.X + 0.5f, p.Y + 0.65f, Const.DoodadLayer);
-            pScaleM = Matrix4.CreateScale(0.3f, -0.4f, 1f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Triangle.Flat.BindAndDraw();
-        }
-        private void DrawTargetLocation(ShaderProgram prog, Point p) {
-            if (!Const.DEBUG_VISIBLE_ALL && !Explored[p.X, p.Y]) return;
-            prog.SetUniform("textureEnabled", false);
-            prog.SetUniform("flatColour", new Vector4(1f, 0.6f, 0f, 1f));
-            Matrix4 pTranslateM = Matrix4.CreateTranslation(p.X + 0.1f, p.Y + 0.1f, Const.DoodadLayer);
-            Matrix4 pScaleM = Matrix4.CreateScale(0.8f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Flat.BindAndDraw();
-
-            prog.SetUniform("flatColour", new Vector4(0.3f, 0.3f, 0.3f, 1f));
-            pTranslateM = Matrix4.CreateTranslation(p.X + 0.2f, p.Y + 0.2f, Const.DoodadLayer);
-            pScaleM = Matrix4.CreateScale(0.6f, 0.6f, 1f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Cross.Flat.BindAndDraw();
-        }
-        private void DrawFogOfWar(ShaderProgram prog) {
-            GL.Enable(EnableCap.Blend);
-            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-            prog.SetUniform("textureEnabled", true);
-            GL.BindTexture(TextureTarget.Texture2D, Textures.FogOfWarTexture);
-            prog.SetUniform("texPos", 0f, 0f);
-            prog.SetUniform("texScale", 1f, 1f);
-            GL.DepthMask(false);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Textured.Bind();
-            for (int y = 0; y < Height; y++) {
-                for (int x = 0; x < Width; x++) {
-                    if (Map[x, y] == TileType.Void) continue;
-                    if (!Const.DEBUG_VISIBLE_ALL && Explored[x, y] && !Visible[x, y]) {
-                        Matrix4 pTranslateM = Matrix4.CreateTranslation(x, y, Const.EntityLayer);
-                        prog.SetUniformFast("model", pTranslateM);
-                        Square.Textured.Draw();
-                    }
-                }
-            }
-            Square.Textured.Unbind();
-            GL.DepthMask(true);
-            GL.Disable(EnableCap.Blend);
-        }
-        public void DisplayEntities(ShaderProgram prog, bool bShowLabels, bool bShowStatBars, bool bShowEffects, float fViewHeight, float aspect, Matrix4 viewM) {
-            // Display soldiers & creatures
-            GL.Enable(EnableCap.Blend);
-            GL.Disable(EnableCap.DepthTest);
-            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-            // To handle concurrent access to these lists, create RO copies first, and loop over those
-            IEnumerable<Point> lItems = new List<Point>(Items.Keys).AsReadOnly();
-            foreach (Point pt in lItems) {
-                if (Visible[pt.X, pt.Y] || Const.DEBUG_VISIBLE_ALL) DisplayItemStack(prog, pt);
-            }
-            IEnumerable<Point> lTraps = new List<Point>(Traps.Keys).AsReadOnly();
-            foreach (Point pt in lTraps) {
-                if (Visible[pt.X, pt.Y] || Const.DEBUG_VISIBLE_ALL) DisplayTrap(prog, pt);
-            }
-            IEnumerable<IEntity> lEntities = Entities.Keys.ToList().AsReadOnly();
-            foreach (IEntity e in lEntities) {
-                if (Visible[e.X, e.Y] ||
-                    Visible[e.X + e.Size - 1, e.Y] ||
-                    Visible[e.X, e.Y + e.Size - 1] ||
-                    Visible[e.X + e.Size - 1, e.Y + e.Size - 1] ||
-                    Const.DEBUG_VISIBLE_ALL) {
-                    if (e is Soldier s) SoldierRenderer.Display(s, prog, bShowLabels, bShowStatBars, bShowEffects, fViewHeight, aspect, viewM);
-                    else if (e is Creature c) CreatureRenderer.Display(c, prog, bShowLabels, bShowStatBars, bShowEffects, fViewHeight, aspect, viewM);
-                    else if (e is ResourceNode rn) ResourceNodeRenderer.Display(rn, prog, bShowLabels, bShowStatBars, bShowEffects, fViewHeight, aspect, viewM);
-                    else throw new NotImplementedException($"Unknown IEntity type : {e.GetType()}");
-                }
-            }
-        }
-        private void DisplayItemStack(ShaderProgram prog, Point pt) {
-            if (!Items.TryGetValue(pt, out Stash? st)) {
-                return; // Happened once. No idea why.
-            }
-            if (st.Hidden) return;
-            TexSpecs ts;
-            if (st.ContainsOnlyCorpses) ts = Textures.GetTexCoords(Textures.MiscTexture.Bones, true);
-            else if (st.Count < 6) ts = Textures.GetTexCoords(Textures.MiscTexture.Coins, true);
-            else ts = Textures.GetTexCoords(Textures.MiscTexture.Treasure, true);
-
-            GL.BindTexture(TextureTarget.Texture2D, ts.ID);
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("texPos", ts.X, ts.Y);
-            prog.SetUniform("texScale", ts.W, ts.H);
-            Matrix4 pTranslateM = Matrix4.CreateTranslation(pt.X + 0.1f, pt.Y + 0.9f, Const.EntityLayer);
-            Matrix4 pScaleM = Matrix4.CreateScale(0.8f, -0.8f, 1f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Textured.BindAndDraw();
-        }
-        private void DisplayTrap(ShaderProgram prog, Point pt) {
-            if (Traps[pt].Hidden) return;
-            TexSpecs ts = Textures.GetTexCoords(Textures.MiscTexture.Trap, true);
-            GL.BindTexture(TextureTarget.Texture2D, ts.ID);
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("texPos", ts.X, ts.Y);
-            prog.SetUniform("texScale", ts.W, ts.H);
-            Matrix4 pTranslateM = Matrix4.CreateTranslation(pt.X + 0.1f, pt.Y + 0.9f, Const.EntityLayer);
-            Matrix4 pScaleM = Matrix4.CreateScale(0.8f, -0.8f, 1f);
-            prog.SetUniform("model", pScaleM * pTranslateM);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Textured.BindAndDraw();
-        }
-        public void DrawDetectionMap(ShaderProgram prog, bool[,] DetectionMap) {
-            TexSpecs ts = Textures.GetTexCoords(Textures.MiscTexture.Alert, true);
-            GL.BindTexture(TextureTarget.Texture2D, ts.ID);
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("texPos", ts.X, ts.Y);
-            prog.SetUniform("texScale", ts.W, ts.H);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Matrix4 pScaleM = Matrix4.CreateScale(0.8f, -0.8f, 1f);
-            Square.Textured.Bind();
-            for (int y = 0; y < Height; y++) {
-                for (int x = 0; x < Width; x++) {
-                    if (!Const.DEBUG_VISIBLE_ALL && !Explored[x, y]) continue;
-                    if (!DetectionMap[x, y]) continue;
-                    Matrix4 pTranslateM = Matrix4.CreateTranslation(x + 0.1f, y + 0.9f, Const.GUILayer);
-                    prog.SetUniformFast("model", pScaleM * pTranslateM);
-                    Square.Textured.Draw();
-                }
-            }
-            Square.Textured.Unbind();
-        }
-        public void DrawSelectedEntityVis(ShaderProgram prog, IEntity en) {
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 0.5f));
-            prog.SetUniform("textureEnabled", false);
-            Matrix4 pScaleM = Matrix4.CreateScale(0.4f);
-            GL.Enable(EnableCap.Blend);
-            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Textured.Bind();
-            for (int y = 0; y < Height; y++) {
-                for (int x = 0; x < Width; x++) {
-                    if (!en.CanSee(x, y)) continue;
-                    Matrix4 pTranslateM = Matrix4.CreateTranslation(x + 0.3f, y + 0.3f, Const.GUILayer);
-                    prog.SetUniformFast("model", pScaleM * pTranslateM);
-                    Square.Textured.Draw();
-                }
-            }
-            Square.Textured.Unbind();
-        }
-        #endregion // Display
 
         #region Map Generation
         public void GenerateMap() {

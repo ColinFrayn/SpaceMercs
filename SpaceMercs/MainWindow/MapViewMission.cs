@@ -319,13 +319,13 @@ namespace SpaceMercs.MainWindow {
             fullShaderProgram.SetUniform("lightEnabled", false);
 
             // Display the scene
-            CurrentLevel.DisplayMap(fullShaderProgram);
+            MissionLevelRenderer.DisplayMap(CurrentLevel, fullShaderProgram);
 
             // Show any indicators on top of the action in the map view
             ShowMapGUIElements(fullShaderProgram);
 
             // Show creatures/soldiers
-            CurrentLevel.DisplayEntities(fullShaderProgram, PlayerTeam.Mission_ShowLabels, PlayerTeam.Mission_ShowStatBars, PlayerTeam.Mission_ShowEffects, fMissionViewZ, Aspect, translateM);
+            MissionLevelRenderer.DisplayEntities(CurrentLevel, fullShaderProgram, PlayerTeam.Mission_ShowLabels, PlayerTeam.Mission_ShowStatBars, PlayerTeam.Mission_ShowEffects, fMissionViewZ, Aspect, translateM);
 
             // Display visual effects
             flatColourShaderProgram.SetUniform("view", translateM);
@@ -1037,8 +1037,8 @@ namespace SpaceMercs.MainWindow {
                 }
             }
 
-            if (PlayerTeam.Mission_ViewDetection) CurrentLevel.DrawDetectionMap(texProg, DetectionMap);
-            if (Const.DEBUG_SHOW_SELECTED_ENTITY_VIS && SelectedEntity != null) CurrentLevel.DrawSelectedEntityVis(texProg, SelectedEntity);
+            if (PlayerTeam.Mission_ViewDetection) MissionLevelRenderer.DrawDetectionMap(CurrentLevel, texProg, DetectionMap);
+            if (Const.DEBUG_SHOW_SELECTED_ENTITY_VIS && SelectedEntity != null) MissionLevelRenderer.DrawSelectedEntityVis(CurrentLevel, texProg, SelectedEntity);
             GL.Enable(EnableCap.DepthTest);
         }
 
