@@ -1,7 +1,5 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
+﻿using OpenTK.Mathematics;
 using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
 using System.IO;
 using System.Security.Cryptography;
 using System.Xml;
@@ -66,77 +64,8 @@ namespace SpaceMercs {
         }
         public void SetFacing(Utils.Direction d) { Facing = Utils.DirectionToAngle(d); }
         public void SetFacing(double d) { Facing = d; }
-        private TexSpecs GetTexture() {
-            bool bShields = Shields > 0.001d;
-            return Type.GetTexture(bShields);
-        }
-
         public void Display(ShaderProgram prog, bool bLabel, bool bStatBars, bool bShowEffects, float fViewHeight, float aspect, Matrix4 viewM) {
-            TexSpecs ts = GetTexture();
-            GL.BindTexture(TextureTarget.Texture2D, ts.ID);
-            GL.Enable(EnableCap.Blend);
-            GL.Disable(EnableCap.DepthTest);
-            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("texPos", ts.X, ts.Y);
-            prog.SetUniform("texScale", ts.W, ts.H);
-            Matrix4 pTranslateM = Matrix4.CreateTranslation(X + ((float)Type.Size / 2.0f), Y + ((float)Type.Size / 2.0f), Const.EntityLayer);
-            Matrix4 pScaleM = Matrix4.CreateScale((float)Type.Scale);
-            Matrix4 pRotateM = Matrix4.CreateRotationZ((float)((Facing - 90d) * Math.PI / 180d));
-            prog.SetUniform("model", pRotateM * pScaleM * pTranslateM);
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.TexturedCentred.BindAndDraw();
-            prog.SetUniform("textureEnabled", false);
-
-            if (bLabel) {
-                TextRenderOptions tro = new TextRenderOptions() {
-                    Alignment = Alignment.BottomMiddle,
-                    Aspect = 1f,
-                    TextColour = Color.White,
-                    XPos = X + ((float)Type.Size / 2.0f),
-                    YPos = Y - 0f,
-                    ZPos = 0.02f,
-                    Scale = 0.35f,
-                    FlipY = true,
-                    Projection = Matrix4.CreatePerspectiveFieldOfView(Const.MapViewportAngle, aspect, 0.05f, 5000.0f),
-                    View = viewM
-                };
-                TextRenderer.DrawWithOptions(Name, tro);
-            }
-            if (bStatBars) {
-                prog.SetUniform("textureEnabled", false);
-                GraphicsFunctions.DisplayBicolourFractBar(prog, X, Y - 0.1f, (float)Type.Size, 0.09f, (float)(Health / MaxHealth), new Vector4(0.3f, 1f, 0.3f, 1f), new Vector4(1f, 0f, 0f, 1f));
-                GraphicsFunctions.DisplayBicolourFractBar(prog, X, Y - 0.25f, (float)Type.Size, 0.09f, (float)(Stamina / MaxStamina), new Vector4(1f, 1f, 1f, 1f), new Vector4(0.6f, 0.6f, 0.6f, 1f));
-                if (MaxShields > 0) GraphicsFunctions.DisplayBicolourFractBar(prog, X, Y - 0.4f, (float)Type.Size, 0.09f, (float)(Shields / MaxShields), new Vector4(0.2f, 0.5f, 1f, 1f), new Vector4(0.2f, 0.2f, 0.2f, 1f));
-            }
-            if (bShowEffects && _Effects.Any()) {
-                int nEffects = _Effects.Count;
-                if (nEffects > 4) nEffects = 4;
-                pScaleM = Matrix4.CreateScale(0.08f);
-                Matrix4 pbScaleM = Matrix4.CreateScale(0.1f);
-                pRotateM = Matrix4.CreateRotationZ((float)Math.PI / 4f);
-                for (int i = 0; i < nEffects; i++) {
-                    pTranslateM = Matrix4.CreateTranslation(X + 0.94f, Y + (i * 0.2f) - 0.01f, Const.EntityLayer);
-                    prog.SetUniform("model", pRotateM * pbScaleM * pTranslateM);
-                    prog.SetUniform("flatColour", new Vector4(0.5f, 0.2f, 0.2f, 0.5f));
-                    GL.UseProgram(prog.ShaderProgramHandle);
-                    Square.Flat.BindAndDraw();
-                    pTranslateM = Matrix4.CreateTranslation(X + 0.95f, Y + (i * 0.2f), Const.EntityLayer);
-                    prog.SetUniform("model", pRotateM * pScaleM * pTranslateM);
-                    prog.SetUniform("flatColour", new Vector4(1f, 0f, 0f, 1f));
-                    GL.UseProgram(prog.ShaderProgramHandle);
-                    Square.Flat.BindAndDraw();
-                }
-                if (_Effects.Count > 4) {
-                    pTranslateM = Matrix4.CreateTranslation(X + 0.91f, Y + 0.8f, Const.EntityLayer);
-                    prog.SetUniform("model", pScaleM * pTranslateM);
-                    prog.SetUniform("flatColour", new Vector4(1f, 0f, 0f, 1f));
-                    GL.UseProgram(prog.ShaderProgramHandle);
-                    Cross.Flat.BindAndDraw();
-                }
-            }
+            CreatureRenderer.Display(this, prog, bLabel, bStatBars, bShowEffects, fViewHeight, aspect, viewM);
         }
         public void ResetForBattle() {
             Health = MaxHealth;
