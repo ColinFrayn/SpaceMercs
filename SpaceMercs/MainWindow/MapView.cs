@@ -17,17 +17,16 @@ using Keys = OpenTK.Windowing.GraphicsLibraryFramework.Keys;
 namespace SpaceMercs.MainWindow {
     // Partial class including core functions and definitions
     partial class MapView : GameWindow {
-        public enum ViewMode { ViewMap, ViewSystem, ViewMission, ViewShip };
-
         private const int DoubleClickTime = 250; // Milliseconds
         private bool bLoaded = false;
-        private readonly LinkedList<Star> RecentlyVisited = new LinkedList<Star>();
-        private ViewMode view = ViewMode.ViewMap;
+        private readonly GameSession Session = new();
+        private LinkedList<Star> RecentlyVisited { get { return Session.RecentlyVisited; } }
+        private ViewMode view { get { return Session.View; } set { Session.View = value; } }
         private AstronomicalObject? aoSelected = null, aoHover = null;
-        private Map GalaxyMap = new Map();
+        private Map GalaxyMap { get { return Session.GalaxyMap; } set { Session.GalaxyMap = value; } }
         private bool bShowLabels = true;
-        private bool bJustLoaded = false;
-        private Team PlayerTeam = Team.Empty();
+        private bool bJustLoaded { get { return Session.JustLoaded; } set { Session.JustLoaded = value; } }
+        private Team PlayerTeam { get { return Session.PlayerTeam; } set { Session.PlayerTeam = value; } }
         private int MinSectorX, MaxSectorX, MinSectorY, MaxSectorY;
         private DateTime lastLoad = DateTime.MinValue;
         private readonly Stopwatch swLastTick = new Stopwatch();
@@ -47,10 +46,10 @@ namespace SpaceMercs.MainWindow {
                 return mypos;
             }
         }
-        public static GlobalClock Clock = new(Const.StartingDate);
+        public GlobalClock Clock { get { return Session.Clock; } }
 
         public GUIMessageBox msgBox { get; private set; }
-        public Travel? TravelDetails { get; private set; }
+        public Travel? TravelDetails { get { return Session.TravelDetails; } private set { Session.TravelDetails = value; } }
 
         private TravelCallbacks CreateTravelCallbacks() {
             return new TravelCallbacks {
@@ -162,15 +161,10 @@ namespace SpaceMercs.MainWindow {
             }
 
             // Any travel/combat to update?
-            if (TravelDetails is not null) TravelDetails.ClockTickProcessor();
-
-            // Not on mission screen, so tick the clock & check if we died
+            Session.TickOutsideMission(swLastTick.ElapsedMilliseconds);
             if (GalaxyMap.MapIsInitialised) {
-                Clock.AddMilliseconds(swLastTick.ElapsedMilliseconds);
                 swLastTick.Restart();
-                // Is our ship destroyed?
                 if (PlayerTeam.PlayerShip.Hull <= 0.0) GameOver();
-                // Did all our soldiers die?
                 if (PlayerTeam.SoldierCount == 0) GameOver();
             }
         }
@@ -681,15 +675,14 @@ namespace SpaceMercs.MainWindow {
 
         #region Game Management
         // Setup the details for a new game
-        private void SetupNewGame(NewGame ng) {
+        private void SetupNewGame(NewGameSetup ng) {
             fMapViewZ = Const.InitialMapViewZ;
             aoSelected = null;
             aoHover = null;
             RecentlyVisited.Clear();
             bLoaded = true;
             CloseAllDialogs();
-            PlayerTeam = new Team(ng, StaticData.HumanRace);
-            if (PlayerTeam.CurrentPosition is not HabitableAO hao || hao.Colony == null) throw new Exception("Did not set up PlayerTeam correctly - not at home planet!");
+            Session.StartNewGame(ng);
         }
 
         // External triggers
@@ -700,8 +693,9 @@ namespace SpaceMercs.MainWindow {
             if (res == DialogResult.OK) {
                 try {
                     //MakeCurrent();
-                    GalaxyMap.Generate(ng, Clock);
-                    SetupNewGame(ng);
+                    NewGameSetup setup = ng.ToSetup();
+                    GalaxyMap.Generate(setup, Clock);
+                    SetupNewGame(setup);
                     view = ViewMode.ViewMap;
                     SetAOButtonsOnGUI(aoSelected);
                     fMapViewZ = Const.InitialMapViewZ;
@@ -746,11 +740,7 @@ namespace SpaceMercs.MainWindow {
             DialogResult result = ofd.ShowDialog();
             if (result == DialogResult.OK) {
                 try {
-                    Tuple<Map, Team, Travel?> tp = LoadGame(ofd.FileName);
-                    // If we get here then it loaded OK, so overwrite everything
-                    GalaxyMap = tp.Item1;
-                    PlayerTeam = tp.Item2;
-                    TravelDetails = tp.Item3;
+                    Session.LoadFromFile(ofd.FileName, CreateTravelCallbacks(), ApplyGuiSaveFlags);
 
                     // Setup GUI
                     aoSelected = null;
@@ -785,8 +775,7 @@ namespace SpaceMercs.MainWindow {
             msgBox.PopupMessage("Game Over!\nPlease start a new game or load a saved game to continue playing", ClearGame);
         }
         private void ClearGame() {
-            GalaxyMap.Unload();
-            PlayerTeam = Team.Empty();
+            Session.ClearGame();
             msgBox?.Clear();
         }
         #endregion // Game Management
@@ -794,15 +783,7 @@ namespace SpaceMercs.MainWindow {
         #region Clock Tick
         // Update the global clock
         public void UpdateCurrentTime(DateTime newTime) {
-            DateTime oldTime = Clock.CurrentTime;
-            Clock.SetTime(newTime);
-            TimeSpan tDiff = (newTime - oldTime);
-            RunClockTickUpdate(tDiff);
-        }
-
-        private void RunClockTickUpdate(TimeSpan tDiff) {
-            CheckPopulationGrowth(tDiff);
-            // TODO
+            Session.UpdateCurrentTime(newTime, msgBox.PopupMessage);
         }
 
         // Finish travelling
@@ -811,62 +792,13 @@ namespace SpaceMercs.MainWindow {
             foreach (Form f in Application.OpenForms) {
                 if (f.GetType() == typeof(ColonyView)) { f.Close(); break; }
             }
-            aoTo.GetSystem().SetVisited();
-            msgBox.PopupMessage("You have arrived at your destination");
-            PlayerTeam.SetPosition(aoTo);
-            if (PlayerTeam.CurrentPosition is HabitableAO hao && hao.Colony != null) {
-                if (!hao.Colony.Owner.Known) {
-                    msgBox.PopupMessage($"You arrive at a planet colonised by a previously unknown alien race!\nThey announce themselves to be called {hao.Colony.Owner.Name}\nThe {StaticData.HumanRace.Name} race rewards you with {Const.DiscoverAliensCashBonus}cr!");
-                    hao.Colony.Owner.SetAsKnownBy(PlayerTeam);
-                    PlayerTeam.AddCash(Const.DiscoverAliensCashBonus);
-                    PlayerTeam.ImproveRelations(StaticData.HumanRace, Const.DiscoverAliensRelationsBonus, msgBox.PopupMessage);
-
-                }
-            }
-            TravelDetails = null;
+            Session.ArriveAt(aoTo, msgBox.PopupMessage);
             SystemStar = PlayerTeam.CurrentPosition.GetSystem();
             fMapViewX = PlayerTeam.CurrentPosition.GetMapLocation().X;
             fMapViewY = PlayerTeam.CurrentPosition.GetMapLocation().Y;
             SetAOButtonsOnGUI(aoSelected);
         }
 
-        private void CheckPopulationGrowth(TimeSpan tDiff) {
-            // tDiff in fraction of a year
-            int oldHumanPop = StaticData.HumanRace.Population;
-
-            // Get all currently unresearchable techs
-            HashSet<IResearchable> oldUnresearchable = PlayerTeam.UnresearchableItems.ToHashSet();
-
-            int maxLevel = PlayerTeam.MaximumSoldierLevel;
-
-            // Go through all races and check colonies for growth. etc.
-            foreach (Race rc in StaticData.Races) {
-                if (!rc.IsPlayer) rc.CheckForNewColonySystems(msgBox.PopupMessage, Clock);
-                rc.CheckGrowthForAllColonies(Clock);
-                rc.CheckColonySeeds(msgBox.PopupMessage, tDiff, Clock);
-                rc.CheckResearch(tDiff, maxLevel);
-            }
-
-            // Announce pop growth
-            int newHumanPop = StaticData.HumanRace.Population;
-            if (newHumanPop != oldHumanPop) {
-                msgBox.PopupMessage($"The Human population has increased to {newHumanPop}");
-            }
-
-            // See if we can now research any of the previously unresearchable techs. If so then announce it.
-            IEnumerable<IResearchable> newResearchable = oldUnresearchable.Except(PlayerTeam.UnresearchableItems);
-
-            if (newResearchable.Any()) {
-                string msg = $"Human scientists have made technological advances.\n";
-                if (newResearchable.OfType<BaseItemType>().Any()) {
-                    msg += $"The following new research is now available:\n{String.Join("\n", newResearchable.OfType<BaseItemType>().Select(it => it.Name))}\n";
-                }
-                if (newResearchable.OfType<MaterialType>().Any()) {
-                    msg += $"The following new materials have been discovered:\n{String.Join("\n", newResearchable.OfType<MaterialType>().Select(it => it.Name))}";
-                }
-                msgBox.PopupMessage(msg);
-            }
-        }
         #endregion // Clock Tick
 
         // Close down all dialogs
@@ -883,6 +815,30 @@ namespace SpaceMercs.MainWindow {
         // Setup the current selection as the true selection. Set up text, textures etc.
         private void SetSelection() {
             SetAOButtonsOnGUI(aoSelected);
+        }
+
+        private void ApplyGuiSaveFlags(GuiSaveFlags flags) {
+            bShowLabels = flags.ShowLabels;
+            bShowGridLines = flags.ShowGridLines;
+            bFadeUnvisited = flags.FadeUnvisited;
+            bShowRangeCircles = flags.ShowRangeCircles;
+            bShowTradeRoutes = flags.ShowTradeRoutes;
+            bShowFlags = flags.ShowFlags;
+            bShowColonies = flags.ShowColonies;
+            bShowPop = flags.ShowPopulation;
+        }
+
+        private GuiSaveFlags CurrentGuiSaveFlags() {
+            return new GuiSaveFlags {
+                ShowLabels = bShowLabels,
+                ShowGridLines = bShowGridLines,
+                FadeUnvisited = bFadeUnvisited,
+                ShowRangeCircles = bShowRangeCircles,
+                ShowTradeRoutes = bShowTradeRoutes,
+                ShowFlags = bShowFlags,
+                ShowColonies = bShowColonies,
+                ShowPopulation = bShowPop
+            };
         }
     }
 }

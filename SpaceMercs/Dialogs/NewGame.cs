@@ -25,6 +25,21 @@ namespace SpaceMercs.Dialogs {
         }
         public string PlayerName { get; set; }
         private readonly Race rc = StaticData.GetRaceByName("Human") ?? throw new Exception("Could not ID Human race when creating new game");
+        public NewGameSetup ToSetup() {
+            return new NewGameSetup {
+                Seed = Seed,
+                StarsPerSector = StarsPerSector,
+                PlanetDensity = PlanetDensity,
+                CivSize = CivSize,
+                AlienCivSize = AlienCivSize,
+                PlayerName = PlayerName,
+                Strength = Strength,
+                Agility = Agility,
+                Insight = Insight,
+                Toughness = Toughness,
+                Endurance = Endurance
+            };
+        }
 
         // Set up everything
         public NewGame() {

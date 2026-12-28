@@ -1,5 +1,4 @@
-﻿using SpaceMercs.Dialogs;
-using System.IO;
+﻿using System.IO;
 using System.Xml;
 
 namespace SpaceMercs {
@@ -34,7 +33,7 @@ namespace SpaceMercs {
         public static Map Empty { get { return new Map(); } }
 
         // Generate a map with the given races
-        public void Generate(NewGame ng, GlobalClock clock) {
+        public void Generate(NewGameSetup ng, GlobalClock clock) {
             // Get the new values and reset our map
             Random rand = new Random(ng.Seed);
             MapIsInitialised = false;
@@ -75,7 +74,7 @@ namespace SpaceMercs {
         }
 
         // Setup the given sector as the home for this race
-        private static void SetupHomeSector(Race rc, Sector sc, NewGame ng, GlobalClock clock) {
+        private static void SetupHomeSector(Race rc, Sector sc, NewGameSetup ng, GlobalClock clock) {
             // Get the most central star to be the home system
             sc.Inhabitant = rc;
             Star? stHome = sc.GetMostCentralStar();

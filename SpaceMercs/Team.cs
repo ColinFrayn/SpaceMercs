@@ -1,5 +1,4 @@
-﻿using SpaceMercs.Dialogs;
-using SpaceMercs.Items;
+﻿using SpaceMercs.Items;
 using System.IO;
 using System.Text;
 using System.Xml;
@@ -53,7 +52,7 @@ namespace SpaceMercs {
             CurrentPosition = Planet.Empty;
             PlayerShip = Ship.Empty;
         }
-        public Team(NewGame newGame, Race playerRace) {
+        public Team(NewGameSetup newGame, Race playerRace) {
             CurrentPosition = playerRace.HomePlanet;
             Random rand = new Random();
             Soldier s = new Soldier(newGame.PlayerName, playerRace, newGame.Strength, newGame.Agility, newGame.Insight, newGame.Toughness, newGame.Endurance, GenderType.Male, 1, rand.Next());

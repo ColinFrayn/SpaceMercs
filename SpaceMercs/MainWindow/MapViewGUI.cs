@@ -377,12 +377,9 @@ namespace SpaceMercs.MainWindow {
         public void OpenFlyToDialog() {
             if (aoSelected == null) return;
 
-            if (!PlayerTeam.PlayerShip.CanFly) {
-                if (PlayerTeam.PlayerShip.PowerConsumption > PlayerTeam.PlayerShip.PowerGeneration) msgBox.PopupMessage("You cannot take off - power consumption exceeds generation!");
-                else if (PlayerTeam.PlayerShip.Engine == null) msgBox.PopupMessage("Your ship doesn't have an engine installed!");
-                else if (!PlayerTeam.PlayerShip.EngineEnabled) msgBox.PopupMessage("Your ship's engine is powered down!");
-                else if (PlayerTeam.GetSpareBerths() < 0) msgBox.PopupMessage("You can't travel as you don't have enough accommodation\nfor all your active soldiers!");
-                else msgBox.PopupMessage("Cannot take off - Unspecified reason (possible bug?)");
+            string? cannotFly = Session.GetCannotFlyReason();
+            if (cannotFly is not null) {
+                msgBox.PopupMessage(cannotFly);
                 return;
             }
 
@@ -394,7 +391,7 @@ namespace SpaceMercs.MainWindow {
         private void FlyTo_Continue(double jt) {
             // Set up that we're travelling somewhere
             if (aoSelected is null) throw new Exception("Attempting to set up travel to a null target");
-            TravelDetails = new Travel(PlayerTeam.CurrentPosition, aoSelected, (float)jt, PlayerTeam, Clock, CreateTravelCallbacks());
+            Session.StartTravel(aoSelected, (float)jt, CreateTravelCallbacks());
         }
         private void OpenColonyViewDialog() {
             if (!GalaxyMap.MapIsInitialised) return;
@@ -439,22 +436,7 @@ namespace SpaceMercs.MainWindow {
         }
         private void FoundColony_DefinitelyBuild() {
             if (PlayerTeam.CurrentPosition is not HabitableAO hao) return;
-            Race? systemOwner = hao.GetSystem().Owner;
-            Race? sectorOwner = hao.GetSystem().Sector.Inhabitant;
-            hao.SetupBase(StaticData.HumanRace, 1, Clock);
-            if (systemOwner == null) {
-                StaticData.HumanRace.AddSystem(hao.GetSystem());
-            }
-            PlayerTeam.PlayerShip.RemoveColonyBuilder(hao);
-            msgBox.PopupMessage("Colony Founded.\nYour renown has increased with the human race!");
-            if (systemOwner != null && systemOwner != StaticData.HumanRace) {
-                // This system is owned by another race
-                PlayerTeam.ImproveRelations(systemOwner, Const.FoundColonyInContestedSystemRelationsPenalty, msgBox.PopupMessage, "your colony in their claimed system");
-            }
-            else if (sectorOwner != null && sectorOwner != StaticData.HumanRace) {
-                // This sector is another race's home sector
-                PlayerTeam.ImproveRelations(sectorOwner, Const.FoundColonyInHomeSectorRelationsPenalty, msgBox.PopupMessage, "your colony in their home sector");
-            }
+            Session.FoundColony(msgBox.PopupMessage);
             SetAOButtonsOnGUI(hao);
             PlayerTeam.ImproveRelations(StaticData.HumanRace, Const.FoundColonyRelationsBonus, msgBox.PopupMessage);
         }

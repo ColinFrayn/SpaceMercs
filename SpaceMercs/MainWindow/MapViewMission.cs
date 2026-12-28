@@ -15,9 +15,8 @@ using Keys = OpenTK.Windowing.GraphicsLibraryFramework.Keys;
 namespace SpaceMercs.MainWindow {
     // Partial class including functions for handling missions
     partial class MapView {
-        public enum MissionResult { Victory, Defeat, Evacuated, Aborted };
         public enum SoldierAction { None, Attack, Item };
-        public MissionResult MissionOutcome { get; private set; } // Did we win?
+        public MissionResult MissionOutcome { get { return Session.MissionOutcome; } private set { Session.MissionOutcome = value; } } // Did we win?
         private int hoverx, hovery;
         private float fMissionViewX, fMissionViewY, fMissionViewZ;
         private GUIPanel gpSelect;
@@ -25,8 +24,8 @@ namespace SpaceMercs.MainWindow {
         private GUIButton? gbEndTurn, gbTransition, gbEndMission;
         private readonly List<GUIIconButton> lButtons = [];
         private bool bGUIButtonsInitialised = false;
-        private Mission? ThisMission;
-        private MissionLevel CurrentLevel;
+        private Mission? ThisMission { get { return Session.ThisMission; } set { Session.ThisMission = value; } }
+        private MissionLevel CurrentLevel { get { return Session.CurrentLevel!; } set { Session.CurrentLevel = value; } }
         private IEntity? SelectedEntity = null;
         private Soldier? soldierPanelCurrentHover = null;
         private bool bDragging = false;
@@ -68,8 +67,7 @@ namespace SpaceMercs.MainWindow {
             bool bCanAbort = (m.Type != Mission.MissionType.RepelBoarders);
             bool bInProgress = m.Soldiers.Any();
             lastSoldiers.Clear(); // Make sure we delete any hangover data from a previous loaded game
-            ThisMission = m;
-            if (!bInProgress) ThisMission.Initialise();
+            Session.BeginMission(m);
 
             // Force buttons to reinitialise to relink new soldiers
             bGUIButtonsInitialised = false;
@@ -78,32 +76,26 @@ namespace SpaceMercs.MainWindow {
             if (!bInProgress) {
                 IEnumerable<Soldier> selected;
                 if (PlayerTeam.PlayerShip.PsylinkSpaces == 0) {
-                    ChooseSoldiers cs = new ChooseSoldiers(PlayerTeam, ThisMission.MaximumSoldiers, bCanAbort);
+                    ChooseSoldiers cs = new ChooseSoldiers(PlayerTeam, ThisMission!.MaximumSoldiers, bCanAbort);
                     cs.ShowDialog();
                     selected = cs.Soldiers;
                 }
                 else {
-                    ChooseSoldiersPsylink cs = new ChooseSoldiersPsylink(PlayerTeam, ThisMission.MaximumSoldiers, bCanAbort);
+                    ChooseSoldiersPsylink cs = new ChooseSoldiersPsylink(PlayerTeam, ThisMission!.MaximumSoldiers, bCanAbort);
                     cs.ShowDialog();
                     selected = cs.Soldiers;
-                    ThisMission.AddPsylinked(cs.Psylinked);
+                    ThisMission!.AddPsylinked(cs.Psylinked);
                 }
                 if (selected.Count() == 0) {
-                    MissionOutcome = MissionResult.Aborted;
-                    ThisMission.ClearSoldiers();
-                    ThisMission = null;
+                    Session.AbortMissionStart();
                     return false;
                 }
-                ThisMission.AddSoldiers(selected);
-                CurrentLevel = ThisMission.GetOrCreateCurrentLevel(); // Create here as the number of creatures depends on the number of soldiers deployed in the mission
-                CurrentLevel.AddSoldiers(selected); // Add them at the correct starting location, or in a room if ship defence
-                Random rnd = new Random();
-                Clock.AddHours(4.0 + rnd.NextDouble() * 2.0); // Time taken to get to the mission location & set up
+                Session.DeployMission(selected);
             }
-            else CurrentLevel = ThisMission.GetOrCreateCurrentLevel(); // Should definitely exist, so should return from cache
+            else Session.ResumeMission();
 
             // Centre around the first soldier
-            CentreView(ThisMission.Soldiers[0]);
+            CentreView(ThisMission!.Soldiers[0]);
             fMissionViewZ = Const.InitialMissionViewZ;
             PlayerTeam.SetCurrentMission(ThisMission);
             view = ViewMode.ViewMission;
@@ -116,13 +108,7 @@ namespace SpaceMercs.MainWindow {
             AoETiles = new HashSet<Vector2>();
 
             // First contact?
-            Race? ra = m.RacialOpponent;
-            if (ra is not null && !ra.Known) {
-                msgBox.PopupMessage($"Your opponents on this mission are from a previously unknown alien race!\nThey claim the name of their species is {ra.Name}\nThe {StaticData.HumanRace.Name} race rewards you with {Const.DiscoverAliensCashBonus}cr!");
-                ra.SetAsKnownBy(PlayerTeam);
-                PlayerTeam.AddCash(Const.DiscoverAliensCashBonus);
-                PlayerTeam.ImproveRelations(StaticData.HumanRace, Const.DiscoverAliensRelationsBonus, msgBox.PopupMessage);
-            }            
+            Session.AnnounceFirstContact(msgBox.PopupMessage);
 
             return true;
         }
@@ -131,111 +117,7 @@ namespace SpaceMercs.MainWindow {
             CeaseMission();
         }
         private void CeaseMission() {
-            if (PlayerTeam is null) throw new Exception("PlayerTeam is null in CeaseMission()");
-            if (PlayerTeam.CurrentPosition is null) throw new Exception("PlayerTeam.CurrentPosition is null in CeaseMission()");
-            if (ThisMission is null) throw new Exception("ThisMission is null in CeaseMission()");
-            Colony? thisColony = PlayerTeam.CurrentPositionHAO?.Colony;
-
-            PlayerTeam.CeaseMission();
-            Random rnd = new Random();
-
-            // Didn't complete the mission so put it back on the pile
-            if ((MissionOutcome == MissionResult.Evacuated || MissionOutcome == MissionResult.Aborted) && TravelDetails == null && ThisMission.Goal != Mission.MissionGoal.Countdown) {
-                ThisMission.ResetMission();
-                if (PlayerTeam.CurrentPositionHAO?.Colony != null) PlayerTeam.CurrentPositionHAO.Colony.AddMission(ThisMission);
-                else PlayerTeam.CurrentPositionHAO?.AddMission(ThisMission);
-            }
-
-            view = ViewMode.ViewSystem;
-
-            // Resolve the mission (either victory or destruction)
-            if (MissionOutcome == MissionResult.Victory) {
-                PlayerTeam.RegisterMissionCompletion(ThisMission);
-                if (TravelDetails != null) {
-                    if (ThisMission.ShipTarget is null) throw new Exception("ThisMission.ShipTarget is null in CeaseMission()");
-                    double dBounty = ThisMission.ShipTarget.EstimatedBountyValue * (0.5 + rnd.NextDouble());
-                    if (ThisMission.Type == Mission.MissionType.RepelBoarders) {
-                        msgBox.PopupMessage("You have repelled the boarders.\nYou search the attacking vessel and retrieve " + dBounty.ToString("N2") + " credits in bounty");
-                        PlayerTeam.AddCash(dBounty);
-                    }
-                    else if (ThisMission.Type == Mission.MissionType.BoardingParty) {
-                        msgBox.PopupMessage("You successfully neutralise the enemy crew\nYou receive " + dBounty.ToString("N2") + " credits in bounty");
-                        PlayerTeam.AddCash(dBounty);
-                    }
-                    else throw new NotImplementedException();
-                }
-                else {
-                    if (ThisMission.Goal == Mission.MissionGoal.Gather) {
-                        msgBox.PopupMessage($"You returned safely to your ship\nYou can sell any gathered {ThisMission.MItem}s at the nearest Colony\nBonus Experience = {ThisMission.ExperienceEach}xp each");
-                    }
-                    else if (ThisMission.Goal == Mission.MissionGoal.FindItem && ThisMission.MItem is not null) {
-                        if (ThisMission.MItem.IsPrecursorCore) {
-                            msgBox.PopupMessage($"You marvel at the extraordinary {ThisMission.MItem} pulsating with alien power.\nYou can sell it for a large reward\nor swap it for renown with any alien race at their Homeworld\nBonus Experience = {ThisMission.ExperienceEach}xp each");
-                            PlayerTeam.RegisterMissionItem(ThisMission.MItem);
-                        }
-                        else if (ThisMission.MItem.IsSpaceHulkCore) {
-                            msgBox.PopupMessage($"You examine the mysterious {ThisMission.MItem}, full of encrypted alien knowledge.\nYou can sell it for a large reward\nor swap it for renown with any alien race at their Homeworld\nBonus Experience = {ThisMission.ExperienceEach}xp each");
-                            PlayerTeam.RegisterMissionItem(ThisMission.MItem);
-                        }
-                        else {
-                            msgBox.PopupMessage($"You return the {ThisMission.MItem} to the mission agent\nCash Reward = {ThisMission.Reward:0.##}cr\nBonus Experience = {ThisMission.ExperienceEach}xp each");
-                            if (!PlayerTeam.RemoveItemFromStoresOrSoldiers(ThisMission.MItem)) throw new Exception("Could not find quest item on Team");
-                        }
-                    }
-                    else if (ThisMission.Goal == Mission.MissionGoal.Artifact) {
-                        msgBox.PopupMessage($"You analyse the {ThisMission.MItem} and marvel at the extraordinary workmanship!\nYour new artifact is stored securely in the ship's hold\nBonus Experience = {ThisMission.ExperienceEach}xp each");
-                        IItem? artifact = ThisMission.MItem?.LegendaryItem;
-                        if (!PlayerTeam.RemoveItemFromStoresOrSoldiers(ThisMission.MItem)) throw new Exception("Could not find quest item on Team");
-                        PlayerTeam.AddItem(artifact);
-                    }
-                    else msgBox.PopupMessage("You were victorious\nCash Reward = " + ThisMission.Reward.ToString("0.##") + "cr\nBonus Experience = " + ThisMission.ExperienceEach + "xp each");
-                    PlayerTeam.AddCash(ThisMission.Reward);
-                    foreach (Soldier s in ThisMission.Soldiers) {
-                        s.AddExperience(ThisMission.ExperienceEach);
-                    }
-                    foreach (Soldier s in ThisMission.Psylinked) {
-                        s.AddExperience((int)(ThisMission.Experience * Const.PsylinkExperienceFraction));
-                    }
-
-                    // Mission was from a colony so improve relations with the owner race & speed up colony growth
-                    if (thisColony is not null) {
-                        PlayerTeam.ImproveRelations(thisColony.Owner, ThisMission.Experience / Const.RelationsExpPenaltyScaleColony, AnnounceMessage);
-
-                        // Speed up colony growth if possible
-                        if (thisColony.CanGrow) {
-                            // Work out how much this mission does to speed up growth
-                            double expFract = ThisMission.Experience / thisColony.GetAverageMissionExperience();
-                            double nDaysThisGrowth = (thisColony.dtNextGrowth - thisColony.dtLastGrowth).TotalDays;
-                            double nDays = nDaysThisGrowth * expFract * Const.ColonyMissionGrowthRate;
-                            TimeSpan tDiff = TimeSpan.FromDays(nDays);
-                            // Check for increase in size
-                            thisColony.UpdateGrowthProgress(tDiff, Clock);
-                        }
-                    }    
-                    else if (PlayerTeam.CurrentPosition.GetSystem().Owner is Race ra) {
-                        PlayerTeam.ImproveRelations(ra, ThisMission.Experience / Const.RelationsExpPenaltyScale, AnnounceMessage);
-                    }
-                }
-            }
-            else if (MissionOutcome == MissionResult.Evacuated) {
-                // Remove any mission items so they can't be sold and the mission repeated ad infinitum
-                if (ThisMission.MItem != null) PlayerTeam.RemoveItemFromStoresOrSoldiers(ThisMission.MItem, 10000);
-            }
-
-            Clock.AddHours(4.0 + rnd.NextDouble() * 2.0); // Time taken to return home from the mission
-
-            if (TravelDetails != null) {
-                // What to do if defeated??
-                TravelDetails.ResumeTravelling();
-            }
-
-            // Check for level up
-            foreach (Soldier s in ThisMission.Soldiers) {
-                s.CheckForLevelUp(AnnounceMessage);
-            }
-            foreach (Soldier s in ThisMission.Psylinked) {
-                s.CheckForLevelUp(AnnounceMessage);
-            }
+            Session.CeaseMission(MissionOutcome, msgBox.PopupMessage, AnnounceMessage);
         }
         private void MissionClockTick() {
             // Soldiers auto moving
