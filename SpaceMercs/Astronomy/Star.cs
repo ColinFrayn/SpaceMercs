@@ -1,7 +1,5 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
+﻿using OpenTK.Mathematics;
 using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
 using System.IO;
 using System.Text;
 using System.Xml;
@@ -206,25 +204,6 @@ namespace SpaceMercs {
             if (!bGenerated) GeneratePlanets(Sector.ParentMap.PlanetDensity);
             if (ID < 0 || ID >= _planets.Count) return null;
             return _planets[ID];
-        }
-
-        // Draw a simplified version on the map
-        public void DrawMap(ShaderProgram prog, int Level = 7) {
-            // Sort out scaling and rotation
-            Matrix4 scaleM = Matrix4.CreateScale(Const.StarScale * DrawScale);
-            prog.SetUniform("model", scaleM);
-
-            // Setup the colour & draw it
-            prog.SetUniform("flatColour", new Vector4(BaseColour, 1f));
-            prog.SetUniform("lightEnabled", true);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Sphere.CachedBuildAndDraw(Level, true);
-        }
-
-        // Draw a name label (and construct one if it doesn't exist yet)
-        public void DrawName() {
-            if (string.IsNullOrEmpty(Name)) return;
-            TextRenderer.Draw(Name, Alignment.TopMiddle);
         }
 
         // Generate a star's details according to the required IMF etc.
@@ -546,43 +525,13 @@ namespace SpaceMercs {
 
         // Overrides
         public override void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds) {
-            // Sort out scaling and rotation
-            float scale = Const.StarScale * DrawScale;
-            Matrix4 pScaleM = Matrix4.CreateScale(scale);
-            Matrix4 pTurnM = Matrix4.CreateRotationY(RotationAngle(elapsedSeconds));
-            Matrix4 pRotateM = Matrix4.CreateRotationX((float)Math.PI / 2f);
-            Matrix4 modelM = pRotateM * pTurnM * pScaleM;
-            prog.SetUniform("model", modelM);
-
-            // Setup the texture & draw it
-            prog.SetUniform("lightEnabled", true);
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("texPos", 0f, 0f);
-            prog.SetUniform("texScale", 1f, 1f);
-            SetupTextureMap(64, 32);
-            GL.ActiveTexture(TextureUnit.Texture0);
-            GL.BindTexture(TextureTarget.Texture2D, iTexture);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Sphere.CachedBuildAndDraw(Level, true);
-            GL.BindTexture(TextureTarget.Texture2D, 0);
+            StarRenderer.DrawSelected(this, prog, Level, elapsedSeconds);
         }
         public override void SetupTextureMap(int width, int height) {
-            if (iTexture == -1 || texture == null) iTexture = GL.GenTexture();
-            else {
-                // Have we already built a texture of sufficient detail?
-                if (texture.Length >= (width * height * 3)) return;
-            }
-            texture = Terrain.GenerateMap(this, width, height);
-            GL.ActiveTexture(TextureUnit.Texture0);
-            GL.BindTexture(TextureTarget.Texture2D, iTexture);
-            GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgb, width, height, 0, PixelFormat.Rgb, PixelType.UnsignedByte, texture);
-            GL.TexEnv(TextureEnvTarget.TextureEnv, TextureEnvParameter.TextureEnvMode, (float)TextureEnvMode.Modulate);
-            Textures.SetTextureParameters();
+            StarRenderer.SetupTextureMap(this, width, height);
         }
         public override void ClearData() {
-            GL.DeleteTexture(iTexture);
-            texture = null;
-            iTexture = -1;
+            StarRenderer.ClearTexture(this);
             foreach (Planet pl in _planets) {
                 pl.ClearData();
             }
