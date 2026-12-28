@@ -838,6 +838,81 @@ namespace SpaceMercs {
             return new WeaponModifyResult(damaged, iNewLevel < 0, iNewLevel, false, false);
         }
 
+        public bool CanDismissSoldier() => SoldierCount > 1;
+        public bool TryMoveStoreItemToSoldier(Soldier s, IItem eq, int count = 1) {
+            if (!_inventory.ContainsKey(eq)) return false;
+            s.AddItem(eq, count);
+            RemoveItemFromStores(eq, count);
+            return true;
+        }
+        public sealed class SpecialSaleOptions {
+            public bool Weapons { get; init; }
+            public bool Armour { get; init; }
+            public bool Equipment { get; init; }
+            public bool Materials { get; init; }
+            public bool IncludeSoldierInventory { get; init; }
+            public int MaxLevel { get; init; }
+        }
+        public (int Count, double Proceeds) QuoteSpecialSale(Colony colony, SpecialSaleOptions options) {
+            Dictionary<IItem, int> inv = new Dictionary<IItem, int>(Inventory);
+            if (options.IncludeSoldierInventory) {
+                foreach (Soldier s in SoldiersRO) {
+                    if (s.aoLocation == colony.Location) {
+                        foreach ((IItem it, int quantity) in s.InventoryGrouped) {
+                            int invQ = quantity;
+                            if (s.Loadout.TryGetValue(it, out int loq)) invQ -= loq;
+                            invQ -= s.CountUtilityLoadout(it);
+                            if (invQ <= 0) continue;
+                            if (inv.ContainsKey(it)) inv[it] += invQ;
+                            else inv.Add(it, invQ);
+                        }
+                    }
+                }
+            }
+            int count = 0;
+            double proceeds = 0d;
+            double costMod = Const.SellDiscount * colony.CostModifier / GetPriceModifier(colony.Owner, colony.Location.GetSystem());
+            foreach ((IItem it, int quantity) in inv) {
+                if (!SpecialSaleIncludes(it, options)) continue;
+                count += quantity;
+                proceeds += it.Cost * quantity * costMod;
+            }
+            return (count, proceeds);
+        }
+        public void CompleteSpecialSale(Colony colony, SpecialSaleOptions options, double proceeds) {
+            if (options.IncludeSoldierInventory) {
+                foreach (Soldier s in SoldiersRO) {
+                    if (s.aoLocation == colony.Location) {
+                        Dictionary<IItem, int> sinv = new Dictionary<IItem, int>(s.InventoryGrouped);
+                        foreach ((IItem it, int quantity) in sinv) {
+                            if (!SpecialSaleIncludes(it, options)) continue;
+                            int invQ = quantity;
+                            if (s.Loadout.TryGetValue(it, out int loq)) invQ -= loq;
+                            invQ -= s.CountUtilityLoadout(it);
+                            if (invQ <= 0) continue;
+                            s.DestroyItem(it, invQ);
+                        }
+                    }
+                }
+            }
+            Dictionary<IItem, int> inv = new Dictionary<IItem, int>(Inventory);
+            foreach ((IItem it, int quantity) in inv) {
+                if (!SpecialSaleIncludes(it, options)) continue;
+                RemoveItemFromStores(it, quantity);
+            }
+            AddCash(proceeds);
+        }
+        private static bool SpecialSaleIncludes(IItem it, SpecialSaleOptions options) {
+            if (it is Corpse || it is MissionItem) return false;
+            if (it is Weapon && !options.Weapons) return false;
+            if (it is Armour && !options.Armour) return false;
+            if (it is Equipment && !options.Equipment) return false;
+            if (it is Material && !options.Materials) return false;
+            if (it is Armour ar && ar.Level > options.MaxLevel) return false;
+            if (it is Weapon wp && wp.Level > options.MaxLevel) return false;
+            return true;
+        }
+
         public void ShowStatistics(ShowMessageDelegate showMessage) {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("Team Statistics");

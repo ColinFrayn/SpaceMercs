@@ -446,6 +446,34 @@ namespace SpaceMercs {
             AddUtilitySkill(UtilitySkill.Unspent, -1);
             return true;
         }
+        public enum ScavengeStop { Finished, NotACorpse, SoldierCorpse }
+        public ScavengeStop ScavengeStashItem(Stash stash, IItem? it, Dictionary<IItem, int> scavenged) {
+            if (it is not Corpse cp) return ScavengeStop.NotACorpse;
+            if (cp.IsSoldier) return ScavengeStop.SoldierCorpse;
+
+            Random rand = new Random();
+            for (int n = 0; n < stash.GetCount(it); n++) {
+                List<IItem> stuff = cp.Scavenge(GetUtilityLevel(UtilitySkill.Scavenging), rand);
+                foreach (IItem sc in stuff) {
+                    AddItem(sc);
+                    if (!scavenged.TryAdd(sc, 1)) scavenged[sc]++;
+                }
+            }
+            stash.Remove(it);
+            return ScavengeStop.Finished;
+        }
+        public void TakeOneFromStash(Stash stash, IItem it) {
+            if (it is Corpse) return;
+            stash.Remove(it);
+            AddItem(it, 1);
+        }
+        public void TakeListedStacksFromStash(Stash stash) {
+            foreach (IItem it in stash.Items()) {
+                if (it is Corpse) continue;
+                AddItem(it, stash.GetCount(it));
+                stash.Remove(it);
+            }
+        }
         public List<UtilitySkill> UnknownUtilitySkills() {
             List<UtilitySkill> lSkills = new List<UtilitySkill>();
             Array values = Enum.GetValues(typeof(UtilitySkill));

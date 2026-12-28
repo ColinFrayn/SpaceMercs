@@ -57,9 +57,7 @@ namespace SpaceMercs.Dialogs {
             if (dgInventory.SelectedRows[0].Tag is not IItem eq) {
                 throw new Exception("Could not identify item in data grid");
             }
-            if (!PlayerTeam.Inventory.ContainsKey(eq)) { UpdateInventory(); return; }
-            s.AddItem(eq, 1);
-            PlayerTeam.RemoveItemFromStores(eq, 1);
+            if (!PlayerTeam.TryMoveStoreItemToSoldier(s, eq)) { UpdateInventory(); return; }
             UpdateInventory(eq);
             tvParent.ShowSelectedSoldierDetails();
         }

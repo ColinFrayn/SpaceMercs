@@ -264,7 +264,7 @@ namespace SpaceMercs.Dialogs {
             ShowTeamSummary();
         }
         private void btDismiss_Click(object sender, EventArgs e) {
-            if (PlayerTeam.SoldierCount == 1) {
+            if (!PlayerTeam.CanDismissSoldier()) {
                 MessageBox.Show("You cannot dismiss your last soldier!");
                 return;
             }
@@ -430,14 +430,12 @@ namespace SpaceMercs.Dialogs {
         private void btAddNewSkill_Click(object sender, EventArgs e) {
             Soldier? s = SelectedSoldier();
             if (s is null) return;
-            int nut = s.GetUtilityLevel(Soldier.UtilitySkill.Unspent);
-            if (nut == 0) return;
+            if (s.GetUtilityLevel(Soldier.UtilitySkill.Unspent) == 0) return;
             if (s.HasAllUtilitySkills()) throw new Exception("Attempting to add utility skill when soldier already has them all!");
             ChooseNewUtilitySkill cnus = new ChooseNewUtilitySkill(s);
             cnus.ShowDialog(this);
             if (cnus.ChosenSkill == Soldier.UtilitySkill.Unspent) return;
-            s.AddUtilitySkill(cnus.ChosenSkill);
-            s.AddUtilitySkill(Soldier.UtilitySkill.Unspent, -1);
+            s.TryAddNewUtilitySkill(cnus.ChosenSkill);
             ShowSelectedSoldierDetails();
         }
         private void btIncreaseSkill_Click(object sender, EventArgs e) {
@@ -452,8 +450,7 @@ namespace SpaceMercs.Dialogs {
             if (s.GetRawUtilityLevel(sk) >= s.Level) throw new Exception("Attempting to increase Utility skill when skill is already at or above Soldier level");
             if (s.GetRawUtilityLevel(sk) >= Const.MaxUtilitySkill) throw new Exception("Attempting to increase Utility skill when skill is already at or above maximum level");
             if (MessageBox.Show("Really increase this skill?", "Increase skill?", MessageBoxButtons.YesNo) == DialogResult.No) return;
-            s.AddUtilitySkill(sk);
-            s.AddUtilitySkill(Soldier.UtilitySkill.Unspent, -1);
+            s.TryIncreaseUtilitySkill(sk);
             ShowSelectedSoldierDetails();
         }
         private void tbSkills_SelectedIndexChanged(object sender, EventArgs e) {

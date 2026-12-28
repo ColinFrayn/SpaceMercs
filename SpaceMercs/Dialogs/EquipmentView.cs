@@ -265,14 +265,11 @@ namespace SpaceMercs.Dialogs {
         }
 
         private void btAddNewSkill_Click(object sender, EventArgs e) {
-            int nut = ThisSoldier.GetUtilityLevel(Soldier.UtilitySkill.Unspent);
-            if (nut == 0) return;
-            if (ThisSoldier.HasAllUtilitySkills()) return; // Shouldn't ever get here
+            if (!ThisSoldier.CanAddNewUtilitySkill()) return;
             ChooseNewUtilitySkill cnus = new ChooseNewUtilitySkill(ThisSoldier);
             cnus.ShowDialog(this);
             if (cnus.ChosenSkill == Soldier.UtilitySkill.Unspent) return;
-            ThisSoldier.AddUtilitySkill(cnus.ChosenSkill);
-            ThisSoldier.AddUtilitySkill(Soldier.UtilitySkill.Unspent, -1);
+            ThisSoldier.TryAddNewUtilitySkill(cnus.ChosenSkill);
             UpdateAllDetails();
         }
 
@@ -338,26 +335,15 @@ namespace SpaceMercs.Dialogs {
             Dictionary<IItem, int> Scavenged = new Dictionary<IItem, int>();
             for (int i = 0; i < dgFloor.SelectedRows.Count; i++) {
                 IItem? it = dgFloor.SelectedRows[i].Tag as IItem;
-                if (it is not Corpse cp) {
+                Soldier.ScavengeStop stop = ThisSoldier.ScavengeStashItem(ThisStash, it, Scavenged);
+                if (stop == Soldier.ScavengeStop.NotACorpse) {
                     MessageBox.Show("You can only scavenge corpses!", "Skin error");
                     return;
                 }
-                if (cp.IsSoldier) {
+                if (stop == Soldier.ScavengeStop.SoldierCorpse) {
                     MessageBox.Show("You can't scavenge soldier corpses!", "Skin error");
                     return;
                 }
-
-                // Generate stuff
-                Random rand = new Random();
-                for (int n = 0; n < ThisStash.GetCount(it); n++) {
-                    List<IItem> stuff = ((Corpse)it).Scavenge(ThisSoldier.GetUtilityLevel(Soldier.UtilitySkill.Scavenging), rand);
-                    foreach (IItem sc in stuff) {
-                        ThisSoldier.AddItem(sc);
-                        if (!Scavenged.TryAdd(sc, 1)) Scavenged[sc]++;
-                    }
-                }
-
-                ThisStash.Remove(it);
             }
             UpdateAllDetails();
             StringBuilder sb = new StringBuilder();
@@ -381,10 +367,7 @@ namespace SpaceMercs.Dialogs {
                 if (dgFloor.SelectedRows[i].Tag is IItem it) hsIt.Add(it);
             }
             foreach (IItem it in hsIt) {
-                if (it is not Corpse) {
-                    ThisStash.Remove(it);
-                    ThisSoldier.AddItem(it, 1);
-                }
+                ThisSoldier.TakeOneFromStash(ThisStash, it);
             }
             UpdateAllDetails();
             // Re-select the same items
@@ -395,12 +378,7 @@ namespace SpaceMercs.Dialogs {
         }
 
         private void btPickUpAll_Click(object sender, EventArgs e) {
-            foreach (IItem it in ThisStash.Items()) {
-                if (it is not Corpse) {
-                    ThisSoldier.AddItem(it, ThisStash.GetCount(it));
-                    ThisStash.Remove(it);
-                }
-            }
+            ThisSoldier.TakeListedStacksFromStash(ThisStash);
             UpdateAllDetails();
         }
 
