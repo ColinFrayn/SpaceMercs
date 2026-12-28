@@ -1,37 +1,11 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
-
-namespace SpaceMercs {
+﻿namespace SpaceMercs {
     public class HyperGate : OrbitalAO {
         public HyperGate(Star parent, double orbit) : base(orbit, parent) {
             // Empty
         }
 
-        public static void DrawHyperGate(ShaderProgram prog) {
-            float scale = Const.PlanetScale;
-            Matrix4 pScaleM = Matrix4.CreateScale(scale);
-            Matrix4 modelM = pScaleM;
-            prog.SetUniform("model", modelM);
-
-            prog.SetUniform("lightEnabled", true);
-            prog.SetUniform("textureEnabled", false);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Torus.CachedBuildAndDraw(6, 15, true);
-        }
-
         // Overrides
         public override float DrawScale { get { return 1.0f; } }
-        public override void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds) {
-            DrawHyperGate(prog);
-        }
-        public override void SetupTextureMap(int width, int height) {
-            // Nothing to do
-        }
-        public override void ClearData() {
-            // Nothing to do
-        }
         public override void SetName(string str) {
             // Nothing to do
         }

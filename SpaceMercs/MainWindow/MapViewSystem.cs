@@ -51,7 +51,7 @@ namespace SpaceMercs.MainWindow {
             fullShaderProgram.SetUniform("lightPos", -100000f, 0f, 10000f);
 
             // Draw the star
-            SystemStar.DrawSelected(fullShaderProgram, 12, elapsedSeconds);
+            StarRenderer.DrawSelected(SystemStar, fullShaderProgram, 12, elapsedSeconds);
 
             // Draw system
             aoHover = null;
@@ -68,7 +68,7 @@ namespace SpaceMercs.MainWindow {
 
                 // Draw the Planet
                 int Level = pl.Radius > 7 * Const.Million ? 10 : 9;
-                pl.DrawSelected(fullShaderProgram, Level, elapsedSeconds);
+                PlanetRenderer.DrawSelected(pl, fullShaderProgram, Level, elapsedSeconds);
 
                 // Draw all other Planet icons
                 PlanetRenderer.DrawHalo(pl, fullShaderProgram);
@@ -112,7 +112,7 @@ namespace SpaceMercs.MainWindow {
                 }
 
                 if (bShowColonies && pl.Colony is not null) {
-                    pl.DrawBaseIcon(flatColourShaderProgram);
+                    PlanetRenderer.DrawBaseIcon(pl, flatColourShaderProgram);
                     TextRenderOptions tro = new TextRenderOptions() {
                         Alignment = Alignment.CentreMiddle,
                         Aspect = aspect,
@@ -135,7 +135,7 @@ namespace SpaceMercs.MainWindow {
                     fullShaderProgram.SetUniform("view", squashM * mTranslateM);
                     flatColourShaderProgram.SetUniform("view", squashM * mTranslateM);
 
-                    mn.DrawSelected(fullShaderProgram, 7, elapsedSeconds);
+                    MoonRenderer.DrawSelected(mn, fullShaderProgram, 7, elapsedSeconds);
 
                     dist2 = ((px - mx) * (px - mx) * (aspect * aspect)) + (moony - my) * (moony - my);
                     if (dist2 <= (pl.DrawScale * Const.PlanetScale * Const.MoonScale) * (pl.DrawScale * Const.PlanetScale * Const.MoonScale)) {
@@ -162,7 +162,7 @@ namespace SpaceMercs.MainWindow {
                     }
 
                     if (bShowColonies && mn.Colony is not null) {
-                        mn.DrawBaseIcon(flatColourShaderProgram);
+                        MoonRenderer.DrawBaseIcon(mn, flatColourShaderProgram);
                         TextRenderOptions tro = new TextRenderOptions() {
                             Alignment = Alignment.CentreMiddle,
                             Aspect = aspect,
@@ -190,7 +190,7 @@ namespace SpaceMercs.MainWindow {
                 Matrix4 pTranslateM = Matrix4.CreateTranslation(px, py, 0f);
                 fullShaderProgram.SetUniform("view", squashM * pTranslateM);
                 flatColourShaderProgram.SetUniform("view", squashM * pTranslateM);
-                HyperGate.DrawHyperGate(fullShaderProgram);
+                HyperGateRenderer.DrawHyperGate(fullShaderProgram);
                 float dist2 = ((px - mx) * (px - mx) * (aspect * aspect)) + (py - my) * (py - my);
                 if (dist2 <= scale * scale) {
                     aoHover = hg;
@@ -224,7 +224,7 @@ namespace SpaceMercs.MainWindow {
                 Matrix4 pTranslateM = Matrix4.CreateTranslation(px, py, 0f);
                 fullShaderProgram.SetUniform("view", squashM * pTranslateM);
                 flatColourShaderProgram.SetUniform("view", squashM * pTranslateM);
-                sh.DrawSelected(fullShaderProgram, 0, elapsedSeconds);
+                SpaceHulkRenderer.DrawSelected(sh, fullShaderProgram, 0, elapsedSeconds);
                 float dist2 = ((px - mx) * (px - mx) * (aspect * aspect)) + (py - my) * (py - my);
                 if (dist2 <= scale * scale) {
                     aoHover = sh;

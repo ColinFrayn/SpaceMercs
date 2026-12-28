@@ -1,5 +1,4 @@
-﻿using SpaceMercs.Graphics;
-using System.IO;
+﻿using System.IO;
 using System.Xml;
 
 namespace SpaceMercs {
@@ -276,21 +275,6 @@ namespace SpaceMercs {
         }
 
         // Overrides
-        public override void DrawBaseIcon(ShaderProgram prog) {
-            PlanetRenderer.DrawBaseIcon(this, prog);
-        }
-        public override void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds) {
-            PlanetRenderer.DrawSelected(this, prog, Level, elapsedSeconds);
-        }
-        public override void SetupTextureMap(int width, int height) {
-            PlanetRenderer.SetupTextureMap(this, width, height);
-        }
-        public override void ClearData() {
-            PlanetRenderer.ClearTexture(this);
-            foreach (Moon mn in Moons) {
-                mn.ClearData();
-            }
-        }
         public override void SetName(string str) {
             Name = str;
         }

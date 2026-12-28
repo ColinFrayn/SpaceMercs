@@ -1,5 +1,4 @@
-﻿using SpaceMercs.Graphics;
-using System.IO;
+﻿using System.IO;
 using System.Xml;
 
 namespace SpaceMercs {
@@ -59,8 +58,6 @@ namespace SpaceMercs {
             throw new Exception($"Unexpected HAO type : {this.GetType()}");
         }
 
-        // Draw icons showing whether or not this body has a base on it and, if so, then what type.
-        public abstract void DrawBaseIcon(ShaderProgram prog);
         public abstract double HabitableScore(Race rc);
     }
 }

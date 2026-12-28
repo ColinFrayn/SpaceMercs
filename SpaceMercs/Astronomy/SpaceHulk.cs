@@ -1,8 +1,4 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
-using System.IO;
+﻿using System.IO;
 using System.Xml;
 
 namespace SpaceMercs {
@@ -21,27 +17,6 @@ namespace SpaceMercs {
 
         // Overrides
         public override float DrawScale { get { return 1.8f; } }
-        public override void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds) {
-            float scale = Const.PlanetScale * DrawScale;
-
-            Matrix4 pScaleM = Matrix4.CreateScale(scale);
-            float rot = RotationAngle(elapsedSeconds);
-            Matrix4 pTurnM = Matrix4.CreateRotationY(rot);
-            Matrix4 pCounterRotateM = Matrix4.CreateRotationX(rot * 0.23f);
-            Matrix4 modelM = pCounterRotateM * pTurnM * pScaleM;
-            prog.SetUniform("model", modelM);
-
-            prog.SetUniform("lightEnabled", true);
-            prog.SetUniform("textureEnabled", false);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Cube.Norm.BindAndDraw();
-        }
-        public override void SetupTextureMap(int width, int height) {
-            // Nothing to do
-        }
-        public override void ClearData() {
-            // Nothing to do
-        }
         public override void SetName(string str) {
             // Nothing to do
         }

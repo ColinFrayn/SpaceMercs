@@ -77,7 +77,7 @@ namespace SpaceMercs.Graphics {
                     Matrix4 viewM = scaleText * translateStar;
                     prog.SetUniform("view", viewM);
                     prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
-                    st.DrawSelected(prog, iLevel, elapsedSeconds);
+                    StarRenderer.DrawSelected(st, prog, iLevel, elapsedSeconds);
                 }
 
                 // Draw the name label for this star

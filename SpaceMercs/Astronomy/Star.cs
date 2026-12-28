@@ -1,5 +1,4 @@
 ﻿using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
 using System.IO;
 using System.Text;
 using System.Xml;
@@ -524,18 +523,6 @@ namespace SpaceMercs {
         }
 
         // Overrides
-        public override void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds) {
-            StarRenderer.DrawSelected(this, prog, Level, elapsedSeconds);
-        }
-        public override void SetupTextureMap(int width, int height) {
-            StarRenderer.SetupTextureMap(this, width, height);
-        }
-        public override void ClearData() {
-            StarRenderer.ClearTexture(this);
-            foreach (Planet pl in _planets) {
-                pl.ClearData();
-            }
-        }
         public override void SetName(string str) {
             Name = str;
         }

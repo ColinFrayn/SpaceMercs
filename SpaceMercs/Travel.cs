@@ -550,10 +550,10 @@ namespace SpaceMercs {
             Matrix4 scaleM = Matrix4.CreateScale(1f / ParentView.Aspect, 1f, 1f);
             Matrix4 starScaleM = Matrix4.CreateScale(0.1f, 0.1f, 0.1f);
             prog.SetUniform("view", (aoTravelFrom is Star ? starScaleM : Matrix4.Identity) * scaleM * translateM);
-            aoTravelFrom.DrawSelected(prog, 8, elapsedSeconds);
+            AstronomicalObjectRenderer.DrawSelected(aoTravelFrom, prog, 8, elapsedSeconds);
             translateM = Matrix4.CreateTranslation(0.75f, 0.42f, 0f);
             prog.SetUniform("view", (aoTravelTo is Star ? starScaleM : Matrix4.Identity) * scaleM * translateM);
-            aoTravelTo.DrawSelected(prog, 8, elapsedSeconds);
+            AstronomicalObjectRenderer.DrawSelected(aoTravelTo, prog, 8, elapsedSeconds);
         }
         private void DrawSalvage(ShaderProgram prog) {
             if (PlayerTeam.CurrentMission is null) return;

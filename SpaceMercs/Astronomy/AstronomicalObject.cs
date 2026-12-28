@@ -1,5 +1,4 @@
 ﻿using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
 using System.IO;
 using System.Xml;
 
@@ -13,17 +12,13 @@ namespace SpaceMercs {
         public Vector3 BaseColour;
         public int Seed;
         public int Ox, Oy, Oz; // Perlin seed offsets
-        protected byte[]? texture;
-        protected int iTexture;
         public int ID;
         public abstract float DrawScale { get; }
 
         public AstronomicalObject() {
-            iTexture = -1;
             Name = string.Empty;
         }
         public AstronomicalObject(XmlNode xml) {
-            iTexture = -1;
             ID = xml.GetAttributeInt("ID");
             Name = xml.SelectNodeText("Name", string.Empty);
             Radius = xml.SelectNodeDouble("Radius");
@@ -39,17 +34,12 @@ namespace SpaceMercs {
         }
 
         public abstract string PrintCoordinates();
-        public abstract void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds);
-        public abstract void SetupTextureMap(int width, int height);
-        public abstract void ClearData();
         public abstract void SetName(string str);
         public abstract Star GetSystem();   // Parent Star (or self, if star)
         public abstract int GetPopulation(Race? rc = null);
         public Vector3 GetMapLocation() {
             return this.GetSystem().MapPos;
         }
-        protected float RotationAngle(double elapsedSeconds) => (float)((elapsedSeconds * 2d * Math.PI / AxialRotationPeriod) % (2d * Math.PI));
-
         // Calculate the distance between two AOs
         public static double CalculateDistance(AstronomicalObject ao1, AstronomicalObject ao2) {
             double dist = 0.0;
