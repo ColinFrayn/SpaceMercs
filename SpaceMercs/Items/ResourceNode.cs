@@ -1,7 +1,5 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
+﻿using OpenTK.Mathematics;
 using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
 using System.IO;
 using System.Xml;
 using static SpaceMercs.Delegates;
@@ -31,7 +29,7 @@ namespace SpaceMercs {
         private readonly List<Effect> _Effects = [];
         public IEnumerable<Effect> Effects { get { return _Effects.AsReadOnly(); } }
         public bool HasMoved => false;
-        private readonly MaterialType ResourceType;
+        public MaterialType ResourceType { get; }
         private readonly MissionLevel? CurrentLevel;
 
         public bool CanSee(int x, int y) { return false; }
@@ -43,48 +41,8 @@ namespace SpaceMercs {
         }
         public void SetFacing(Utils.Direction d) { } // NOP
         public void SetFacing(double d) { } // NOP
-        private TexSpecs GetTexture() {
-            return ResourceType.GetTexture();
-        }
-
         public void Display(ShaderProgram prog, bool bLabel, bool bStatBars, bool bShowEffects, float fViewHeight, float aspect, Matrix4 viewM) {
-            TexSpecs ts = GetTexture();
-            GL.BindTexture(TextureTarget.Texture2D, ts.ID);
-            GL.Enable(EnableCap.Blend);
-            GL.Disable(EnableCap.DepthTest);
-            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("texPos", ts.X, ts.Y);
-            prog.SetUniform("texScale", ts.W, ts.H);
-            Matrix4 pTranslateM = Matrix4.CreateTranslation(X + 0.5f, Y + 0.5f, Const.EntityLayer);
-            Matrix4 pScaleM = Matrix4.CreateScale(1f);
-            Matrix4 pRotateM = Matrix4.CreateRotationZ((float)Math.PI);
-            prog.SetUniform("model", pRotateM * pScaleM * pTranslateM);
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.TexturedCentred.BindAndDraw();
-            prog.SetUniform("textureEnabled", false);
-
-            if (bLabel) {
-                TextRenderOptions tro = new TextRenderOptions() {
-                    Alignment = Alignment.BottomMiddle,
-                    Aspect = 1f,
-                    TextColour = Color.White,
-                    XPos = X + 0.5f,
-                    YPos = Y - 0f,
-                    ZPos = 0.02f,
-                    Scale = 0.35f,
-                    FlipY = true,
-                    Projection = Matrix4.CreatePerspectiveFieldOfView(Const.MapViewportAngle, aspect, 0.05f, 5000.0f),
-                    View = viewM
-                };
-                TextRenderer.DrawWithOptions(Name, tro);
-            }
-            if (bStatBars) {
-                prog.SetUniform("textureEnabled", false);
-                GraphicsFunctions.DisplayBicolourFractBar(prog, X, Y - 0.1f, 1f, 0.09f, (float)(Health / MaxHealth), new Vector4(0.3f, 1f, 0.3f, 1f), new Vector4(1f, 0f, 0f, 1f));
-            }
+            ResourceNodeRenderer.Display(this, prog, bLabel, bStatBars, bShowEffects, fViewHeight, aspect, viewM);
         }
         public void ResetForBattle() {
             Health = MaxHealth;
