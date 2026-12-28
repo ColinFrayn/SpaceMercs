@@ -52,6 +52,17 @@ namespace SpaceMercs.MainWindow {
         public GUIMessageBox msgBox { get; private set; }
         public Travel? TravelDetails { get; private set; }
 
+        private TravelCallbacks CreateTravelCallbacks() {
+            return new TravelCallbacks {
+                ShowMessage = msgBox.PopupMessage,
+                ShowConfirmation = msgBox.PopupConfirmation,
+                MessageActive = () => msgBox.Active,
+                UpdateCurrentTime = UpdateCurrentTime,
+                ArriveAt = ArriveAt,
+                RunMission = miss => { RunMission(miss); }
+            };
+        }
+
         // Macros
         public float Aspect { get { return (float)Size.X / (float)Size.Y; } }
         private Star? CurrentSystem { get { return PlayerTeam?.CurrentPosition?.GetSystem(); } }

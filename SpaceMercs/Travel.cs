@@ -19,6 +19,7 @@ namespace SpaceMercs {
         private bool bSurrendered = false;
         private readonly Team PlayerTeam;
         private readonly MapView ParentView;
+        private readonly TravelCallbacks ui;
         private int EncounterCount = 0;
         private DateTime dtStart;
         private bool bPause = false;
@@ -104,19 +105,21 @@ namespace SpaceMercs {
             }
         }
 
-        public Travel(AstronomicalObject aoFrom, AstronomicalObject aoTo, float fTime, Team team, MapView parent, GlobalClock clock) {
+        public Travel(AstronomicalObject aoFrom, AstronomicalObject aoTo, float fTime, Team team, MapView parent, GlobalClock clock, TravelCallbacks ui) {
             aoTravelFrom = aoFrom;
             aoTravelTo = aoTo;
             fTravelTime = fTime;
             PlayerTeam = team;
             ParentView = parent;
+            this.ui = ui;
             _clock = clock;
             bPause = false;
             SetUp();
         }
-        public Travel(XmlNode xml, Team team, MapView parent, GlobalClock clock) {
+        public Travel(XmlNode xml, Team team, MapView parent, GlobalClock clock, TravelCallbacks ui) {
             PlayerTeam = team;
             ParentView = parent;
+            this.ui = ui;
             _clock = clock;
 
             aoTravelFrom = team.CurrentPosition.GetSystem().Sector.ParentMap.GetAOFromLocationString(xml.SelectNodeText("AOFrom")) ?? throw new Exception("Could not parse From location for travel node");
@@ -168,8 +171,7 @@ namespace SpaceMercs {
         // Clock tick update methods
         public void ClockTickProcessor() {
             if (bPause) return;
-            if (ParentView.msgBox.Active) return;
-            if (ParentView.TravelDetails == null) return;
+            if (ui.MessageActive()) return;
             if (PlayerTeam.CurrentMission != null) {
                 ResolveEncounter();
                 return;
@@ -177,19 +179,19 @@ namespace SpaceMercs {
 
             // Travelling somewhere - check for an Encounter
             if ((rand.NextDouble() * (1 + EncounterCount)) < Const.EncounterFreqScale) {  // Reduce the chance of multiple encounters
-                Encounter.CheckForInterception(aoTravelFrom, aoTravelTo, fTravelTime, PlayerTeam, fElapsed / fTravelTime, ParentView.msgBox.PopupMessage, ParentView.msgBox.PopupConfirmation, TriggerMission);
+                Encounter.CheckForInterception(aoTravelFrom, aoTravelTo, fTravelTime, PlayerTeam, fElapsed / fTravelTime, ui.ShowMessage, ui.ShowConfirmation, TriggerMission);
             }
 
             // Move forward if we're not currently on a mission
             if (aoTravelFrom.GetSystem() == aoTravelTo.GetSystem()) fElapsed += 60f * 5f;
             else fElapsed += (float)Const.SecondsPerDay * 2;
 
-            ParentView.UpdateCurrentTime(dtStart.AddSeconds(Math.Min(fElapsed,fTravelTime)));
+            ui.UpdateCurrentTime(dtStart.AddSeconds(Math.Min(fElapsed,fTravelTime)));
 
             if (fElapsed >= fTravelTime) {
                 fElapsed = fTravelTime;
                 bPause = true;
-                ParentView.ArriveAt(Destination);
+                ui.ArriveAt(Destination);
                 if (PlayerTeam.PlayerShip.CanRepair) PlayerTeam.PlayerShip.RepairHull();
                 return;
             }
@@ -233,7 +235,7 @@ namespace SpaceMercs {
                     AnnounceSalvage(dSalvage);
                     Dictionary<IItem, int> dRemains = PlayerTeam.AddItems(dSalvage);
                     if (Utils.CalculateMass(dRemains) > 0.0) {
-                        ParentView.msgBox.PopupMessage("Your cargo hold is full - couldn't collect all salvage. It has been jettisoned into space.");
+                        ui.ShowMessage("Your cargo hold is full - couldn't collect all salvage. It has been jettisoned into space.", null);
                     }
                     PlayerTeam.CeaseMission();
                     bPause = false;
@@ -247,7 +249,7 @@ namespace SpaceMercs {
                     bPause = true;
                     dtStart = dtStart.AddSeconds(PlayerTeam.CurrentMission.TimeCost);
                     PlayerTeam.AddCash(PlayerTeam.CurrentMission.Reward);
-                    ParentView.msgBox.PopupMessage("Repairs completed. You receive a reward of " + PlayerTeam.CurrentMission.Reward + " credits.");
+                    ui.ShowMessage("Repairs completed. You receive a reward of " + PlayerTeam.CurrentMission.Reward + " credits.", null);
                     PlayerTeam.CeaseMission();
                     bPause = false;
                 }
@@ -290,19 +292,19 @@ namespace SpaceMercs {
             if ((PlayerTeam.CurrentMission?.ShipTarget?.Hull ?? 0.0) <= 0.0) {
                 if (lFrag.Any()) return;
                 bPause = true;
-                ParentView.msgBox.PopupMessage("The enemy ship has been destroyed");
+                ui.ShowMessage("The enemy ship has been destroyed", null);
                 Dictionary<IItem, int> dSalvage = PlayerTeam.CurrentMission!.ShipTarget.GenerateSalvage(true, PlayerTeam.CurrentMission?.RacialOpponent);
                 AnnounceSalvage(dSalvage);
                 Dictionary<IItem, int> dRemains = PlayerTeam.AddItems(dSalvage);
                 if (Utils.CalculateMass(dRemains) > 0.0) {
-                    ParentView.msgBox.PopupMessage("Your cargo hold is full - you couldn't collect all the salvage.\nAny excess has been jettisoned into space.");
+                    ui.ShowMessage("Your cargo hold is full - you couldn't collect all the salvage.\nAny excess has been jettisoned into space.", null);
                 }
                 Race? ra = PlayerTeam.CurrentMission?.RacialOpponent;
                 if (ra is not null && !ra.Known) {
-                    ParentView.msgBox.PopupMessage($"You pick apart the wreckage of the alien ship and identify individuals of a previously unknown alien race!\nBased on their appearance and technology, you name them {ra.Name}\nThe {StaticData.HumanRace.Name} race rewards you with {Const.DiscoverAliensCashBonus}cr!");
+                    ui.ShowMessage($"You pick apart the wreckage of the alien ship and identify individuals of a previously unknown alien race!\nBased on their appearance and technology, you name them {ra.Name}\nThe {StaticData.HumanRace.Name} race rewards you with {Const.DiscoverAliensCashBonus}cr!", null);
                     ra.SetAsKnownBy(PlayerTeam);
                     PlayerTeam.AddCash(Const.DiscoverAliensCashBonus);
-                    PlayerTeam.ImproveRelations(StaticData.HumanRace, Const.DiscoverAliensRelationsBonus, ParentView.msgBox.PopupMessage);
+                    PlayerTeam.ImproveRelations(StaticData.HumanRace, Const.DiscoverAliensRelationsBonus, ui.ShowMessage);
 
                 }
                 PlayerTeam.CeaseMission();
@@ -318,7 +320,7 @@ namespace SpaceMercs {
             // Was the player Ship destroyed?
             if (PlayerTeam.PlayerShip.Hull <= 0.0) {
                 bPause = true;
-                ParentView.msgBox.PopupMessage("Your Ship has been destroyed!");
+                ui.ShowMessage("Your Ship has been destroyed!", null);
                 PlayerTeam.CeaseMission();
                 GameOver = true;
                 return;
@@ -330,7 +332,7 @@ namespace SpaceMercs {
                 PlayerTeam.CurrentMission.ShipTarget.HullFract > (Const.DEBUG_MORE_BOARDERS ? 0.2 : 0.3) &&
                 rand.NextDouble() > (Const.DEBUG_MORE_BOARDERS ? 0.4 : 0.7)) {
                 bPause = true;
-                ParentView.msgBox.PopupMessage("The enemy are attempting to board your ship. Get ready to repel boarders", TriggerRepelBoardersMissionAction);
+                ui.ShowMessage("The enemy are attempting to board your ship. Get ready to repel boarders", TriggerRepelBoardersMissionAction);
             }
 
             // Update both ships
@@ -349,11 +351,11 @@ namespace SpaceMercs {
                     if (ra is not null && !ra.Known) {
                         string strSurrenderMessage = $"The ship appears to surrender, and the crew identify themselves as individuals of a previously unknown alien race!\nThey claim the name of their species is {ra.Name}";
                         strSurrenderMessage += $"\nThey offer to turn over a bounty of {dReward} credits.\nAccept their surrender?";
-                        ParentView.msgBox.PopupConfirmation(strSurrenderMessage, () => AcceptSurrender(dReward), Unpause);
+                        ui.ShowConfirmation(strSurrenderMessage, () => AcceptSurrender(dReward), Unpause);
                         return;
                     }
                     string strBountyMessage = string.Format("The enemy ship captain offers to surrender and turn over a bounty of {0} credits.\nAccept his surrender?", dReward);
-                    ParentView.msgBox.PopupConfirmation(strBountyMessage, () => AcceptSurrender(dReward), Unpause);
+                    ui.ShowConfirmation(strBountyMessage, () => AcceptSurrender(dReward), Unpause);
                     return;
                 }
             }
@@ -387,12 +389,12 @@ namespace SpaceMercs {
             string msg = "The enemy captain hands over the bounty and flees the battle scene";
             if (ra is not null && !ra.Known) {
                 msg += $"\nThe {StaticData.HumanRace.Name} race rewards you with {Const.DiscoverAliensCashBonus}cr for this discovery!";
-                ParentView.msgBox.PopupMessage(msg);
+                ui.ShowMessage(msg, null);
                 ra.SetAsKnownBy(PlayerTeam);
                 PlayerTeam.AddCash(Const.DiscoverAliensCashBonus);
-                PlayerTeam.ImproveRelations(StaticData.HumanRace, Const.DiscoverAliensRelationsBonus, ParentView.msgBox.PopupMessage);
+                PlayerTeam.ImproveRelations(StaticData.HumanRace, Const.DiscoverAliensRelationsBonus, ui.ShowMessage);
             }
-            else ParentView.msgBox.PopupMessage(msg);
+            else ui.ShowMessage(msg, null);
             bPause = false;
         }
         private void RunEnemyShipTurn(float fDist, float fSpace) {
@@ -483,11 +485,11 @@ namespace SpaceMercs {
         }
         private void RunRepelBoardersMission(Mission miss) {
             bPause = true;
-            ParentView.RunMission(miss);
+            ui.RunMission(miss);
         }
         private void RunBoardingPartyMission(Mission miss) {
             bPause = true;
-            ParentView.RunMission(miss);
+            ui.RunMission(miss);
         }
         public void ResumeTravelling() {
             bPause = false;
@@ -699,7 +701,7 @@ namespace SpaceMercs {
 
         // Announce the salvage gained 
         private void AnnounceSalvage(Dictionary<IItem, int> dSalvage) {
-            ParentView.msgBox.PopupMessage("Got " + dSalvage.Count + " item(s) of salvage");
+            ui.ShowMessage("Got " + dSalvage.Count + " item(s) of salvage", null);
         }
 
         public void Pause() {
@@ -708,5 +710,14 @@ namespace SpaceMercs {
         public void Unpause() {
             bPause = false;
         }
+    }
+
+    internal sealed class TravelCallbacks {
+        public required ShowMessageDelegate ShowMessage { get; init; }
+        public required ShowMessageDecisionDelegate ShowConfirmation { get; init; }
+        public required Func<bool> MessageActive { get; init; }
+        public required Action<DateTime> UpdateCurrentTime { get; init; }
+        public required Action<AstronomicalObject> ArriveAt { get; init; }
+        public required Action<Mission> RunMission { get; init; }
     }
 }

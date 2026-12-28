@@ -394,7 +394,7 @@ namespace SpaceMercs.MainWindow {
         private void FlyTo_Continue(double jt) {
             // Set up that we're travelling somewhere
             if (aoSelected is null) throw new Exception("Attempting to set up travel to a null target");
-            TravelDetails = new Travel(PlayerTeam.CurrentPosition, aoSelected, (float)jt, PlayerTeam, this, Clock);
+            TravelDetails = new Travel(PlayerTeam.CurrentPosition, aoSelected, (float)jt, PlayerTeam, this, Clock, CreateTravelCallbacks());
         }
         private void OpenColonyViewDialog() {
             if (!GalaxyMap.MapIsInitialised) return;
