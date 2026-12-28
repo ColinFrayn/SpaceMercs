@@ -1,5 +1,4 @@
-﻿using OpenTK.Mathematics;
-using System.IO;
+﻿using System.IO;
 using System.Xml;
 using static SpaceMercs.Delegates;
 
@@ -21,8 +20,8 @@ namespace SpaceMercs {
         private readonly Random rand = new Random();
         private readonly GlobalClock _clock;
 
-        private readonly Color4 ShotColPlayer = new Color4(0.1f, 0.3f, 1.0f, 1.0f);
-        private readonly Color4 ShotColEnemy = new Color4(1.0f, 0.3f, 0.1f, 1.0f);
+        private const float ShotPlayerR = 0.1f, ShotPlayerG = 0.3f, ShotPlayerB = 1.0f, ShotPlayerA = 1.0f;
+        private const float ShotEnemyR = 1.0f, ShotEnemyG = 0.3f, ShotEnemyB = 0.1f, ShotEnemyA = 1.0f;
         private const float ShipYPos = 0.5f;
         private const float ShipYRange = 3000.0f;
         private const float ShipVMax = 50.0f;
@@ -36,23 +35,30 @@ namespace SpaceMercs {
         internal class Shot {
             public int Attack { get; private set; }
             public int Life { get; private set; }
-            public Color4 Colour { get; private set; }
-            private readonly float fx, fy, tx, ty;
+            public float ColourR { get; }
+            public float ColourG { get; }
+            public float ColourB { get; }
+            public float ColourA { get; }
+            public float FromX { get; }
+            public float FromY { get; }
+            public float ToX { get; }
+            public float ToY { get; }
 
-            public Shot(Color4 col, int att, float fromx, float tox, float fromy, float toy) {
+            public Shot(float cr, float cg, float cb, float ca, int att, float fromx, float tox, float fromy, float toy) {
                 Attack = att;
                 Life = (att * 3) + 18;
-                Colour = col;
-                fx = fromx;
-                tx = tox;
-                fy = fromy;
-                ty = toy;
+                ColourR = cr;
+                ColourG = cg;
+                ColourB = cb;
+                ColourA = ca;
+                FromX = fromx;
+                ToX = tox;
+                FromY = fromy;
+                ToY = toy;
             }
             public void Update() {
                 Life--;
             }
-            public Vector2 From { get { return new Vector2(fx, fy); } }
-            public Vector2 To { get { return new Vector2(tx, ty); } }
         }
         internal List<Shot> Shots { get; } = new List<Shot>();
 
@@ -366,7 +372,7 @@ namespace SpaceMercs {
                         float tx = (0.54f + fSpace) + ((rT.XPos + rT.Width / 2f) * 0.005f / ui.Aspect());
                         float fy = ShipYPos + ((rF.YPos - rF.Height / 2f) * 0.005f) + (Const.DrawBattleScale * yLeft * YScale);
                         float ty = ShipYPos + ((rT.YPos - rT.Height / 2f) * 0.005f) + (Const.DrawBattleScale * yRight * YScale);
-                        if (i == 0) Shots.Add(new Shot(ShotColPlayer, sw.Attack, fx, tx, fy, ty));
+                        if (i == 0) Shots.Add(new Shot(ShotPlayerR, ShotPlayerG, ShotPlayerB, ShotPlayerA, sw.Attack, fx, tx, fy, ty));
                         for (int n = 0; n <= 3 + (int)(dmg * 2.0); n++) {
                             Frags.Add(new Frag(tx, ty, rand));
                         }
@@ -405,7 +411,7 @@ namespace SpaceMercs {
                         float tx = (0.46f - fSpace) - ((rT.XPos + rT.Width / 2f) * 0.005f / ui.Aspect());
                         float fy = ShipYPos + ((rF.YPos - rF.Height / 2f) * 0.005f) + (Const.DrawBattleScale * yRight * YScale);
                         float ty = ShipYPos + ((rT.YPos - rT.Height / 2f) * 0.005f) + (Const.DrawBattleScale * yLeft * YScale);
-                        if (i == 0) Shots.Add(new Shot(ShotColEnemy, sw.Attack, fx, tx, fy, ty));
+                        if (i == 0) Shots.Add(new Shot(ShotEnemyR, ShotEnemyG, ShotEnemyB, ShotEnemyA, sw.Attack, fx, tx, fy, ty));
                         for (int n = 0; n <= 3 + (int)(dmg * 2.0); n++) {
                             Frags.Add(new Frag(tx, ty, rand));
                         }

@@ -20,7 +20,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SpaceMercs\SpaceMercs.csproj" />
+    <ProjectReference Include="..\SpaceMercs.Core\SpaceMercs.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\SpaceMercs\Data\**\*">
+      <Link>Data\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
 </Project>

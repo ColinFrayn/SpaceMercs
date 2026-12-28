@@ -17,7 +17,7 @@ namespace SpaceMercs.Graphics {
             prog.SetUniform("model", scaleM);
 
             // Setup the colour & draw it
-            prog.SetUniform("flatColour", new Vector4(st.BaseColour, 1f));
+            prog.SetUniform("flatColour", new Vector4(st.BaseColour.X, st.BaseColour.Y, st.BaseColour.Z, 1f));
             prog.SetUniform("lightEnabled", true);
             GL.UseProgram(prog.ShaderProgramHandle);
             Sphere.CachedBuildAndDraw(Level, true);

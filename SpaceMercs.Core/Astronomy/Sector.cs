@@ -1,5 +1,4 @@
-﻿using OpenTK.Mathematics;
-using System.IO;
+﻿using System.IO;
 using System.Xml;
 
 namespace SpaceMercs {
@@ -144,7 +143,7 @@ namespace SpaceMercs {
             return colonisedStars[rand.Next(colonisedStars.Count)];
         }
         public List<Star> GetStarsInDistanceOrderFrom(Star stCentral) {
-            return Stars.OrderBy(st => (st.MapPos - stCentral.MapPos).LengthFast).ToList();
+            return Stars.OrderBy(st => (st.MapPos - stCentral.MapPos).Length()).ToList();
         }
 
         public Star? GetStarByID(int id) {

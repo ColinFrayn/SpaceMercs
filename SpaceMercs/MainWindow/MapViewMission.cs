@@ -436,7 +436,7 @@ namespace SpaceMercs.MainWindow {
                         bAttacked = await Task.Run(() => s.AttackLocation(CurrentLevel, hoverx, hovery, AddNewEffect, PlaySoundThreaded));
                     }
                     else if (s.EquippedWeapon?.Type?.WeaponShotType is WeaponType.ShotType.Cone or WeaponType.ShotType.ConeMulti) {
-                        s.AttackArea(CurrentLevel, hoverx, hovery, AoETiles, ApplyItemEffect, AnnounceMessage, AddNewEffect, PlaySoundThreaded);
+                        s.AttackArea(CurrentLevel, hoverx, hovery, AoETiles.Select(v => new Point((int)v.X, (int)v.Y)).ToArray(), ApplyItemEffect, AnnounceMessage, AddNewEffect, PlaySoundThreaded);
                     }
                     if (bAttacked) {
                         if (UpdateDetectionForSoldierAfterAttack(s) ||

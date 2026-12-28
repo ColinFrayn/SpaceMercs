@@ -1,6 +1,4 @@
-﻿using OpenTK.Mathematics;
-using System.Windows.Media.Media3D;
-using System.Xml;
+﻿using System.Xml;
 using static SpaceMercs.Delegates;
 using static SpaceMercs.Soldier;
 using static SpaceMercs.VisualEffect;
@@ -51,36 +49,11 @@ namespace SpaceMercs {
             return strClock;
         }
 
-        public static Matrix4 GeneratePickMatrix(float x, float y, float width, float height, int[] viewport) {
-            Matrix4 result = Matrix4.Identity;
-
-            float translateX = (viewport[2] - (2.0f * (x - viewport[0]))) / width;
-            float translateY = (viewport[3] - (2.0f * (y - viewport[1]))) / height;
-            result = Matrix4.Mult(Matrix4.CreateTranslation(translateX, translateY, 0.0f), result);
-
-            float scaleX = viewport[2] / width;
-            float scaleY = viewport[3] / height;
-            result = Matrix4.Mult(Matrix4.CreateScale(scaleX, scaleY, 1.0f), result);
-
-            return result;        
-        }
-
         public static double NextGaussian(Random rnd, double mean, double stdDev) {
             double u1 = rnd.NextDouble();
             double u2 = rnd.NextDouble();
             double randStdNormal = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Sin(2.0 * Math.PI * u2);
             return mean + stdDev * randStdNormal;
-        }
-
-        public static Vector3d GetRandomSphericalDisplacement(double rmin, double rmax) {
-            double x, y, z, phi, theta, radius;
-            phi = Math.Acos((2.0 * rnd.NextDouble()) - 1.0);
-            theta = rnd.NextDouble() * Math.PI * 2.0;
-            radius = Math.Sqrt((rnd.NextDouble() * (rmax * rmax - rmin * rmin)) + (rmin * rmin));  // Radius between rmin and rmax
-            x = radius * Math.Sin(phi) * Math.Sin(theta);
-            y = radius * Math.Sin(phi) * Math.Cos(theta);
-            z = radius * Math.Cos(phi);
-            return new Vector3d(x, y, z);
         }
 
         public static string PrintDistance(double dist) {

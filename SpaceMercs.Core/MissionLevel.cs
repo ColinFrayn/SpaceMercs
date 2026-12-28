@@ -1,5 +1,4 @@
-﻿using OpenTK.Mathematics;
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using System.Xml;
@@ -1236,14 +1235,14 @@ namespace SpaceMercs {
 
             // FloodFill the map and count sub-regions
             int[,] FloodFill = new int[Width, Height];
-            Dictionary<int, List<Vector2i>> dRegions = [];
+            Dictionary<int, List<Point>> dRegions = [];
             Stack<(int x, int y)> stack = new Stack<(int x, int y)>();
             int MaxRegion = 0;
             for (int y = 0; y < Height; y++) {
                 for (int x = 0; x < Width; x++) {
                     if (Map[x, y] == TileType.Floor && FloodFill[x, y] == 0) {
                         MaxRegion++;
-                        List<Vector2i> cells = [];
+                        List<Point> cells = [];
                         FloodFillRegion(x, y, FloodFill, MaxRegion, cells, stack);
                         dRegions[MaxRegion] = cells;
                     }
@@ -1272,12 +1271,12 @@ namespace SpaceMercs {
                 }
                 // Find two close cells in R1 and Rn
                 int best = 10000;
-                Vector2i? b1 = null, b2 = null;
+                Point? b1 = null, b2 = null;
                 for (int c = 0; c < 250; c++) {
-                    Vector2i c1 = (dRegions[1])[rand.Next(dRegions[1].Count)];
+                    Point c1 = (dRegions[1])[rand.Next(dRegions[1].Count)];
                     int x1 = c1.X;
                     int y1 = c1.Y;
-                    Vector2i c2 = (dRegions[region])[rand.Next(dRegions[region].Count)];
+                    Point c2 = (dRegions[region])[rand.Next(dRegions[region].Count)];
                     int x2 = c2.X;
                     int y2 = c2.Y;
                     int d = Math.Abs(x1 - x2) + Math.Abs(y1 - y2);
@@ -1291,10 +1290,10 @@ namespace SpaceMercs {
                 if (b1.HasValue && b2.HasValue) JoinCells(b1.Value, b2.Value, FloodFill, dRegions);
             }
         }
-        private void FloodFillRegion(int startX, int startY, int[,] floodFill, int region, List<Vector2i> cells, Stack<(int x, int y)> stack) {
+        private void FloodFillRegion(int startX, int startY, int[,] floodFill, int region, List<Point> cells, Stack<(int x, int y)> stack) {
             stack.Clear();
             floodFill[startX, startY] = region;
-            cells.Add(new Vector2i(startX, startY));
+            cells.Add(new Point(startX, startY));
             stack.Push((startX, startY));
             while (stack.Count > 0) {
                 (int x, int y) = stack.Pop();
@@ -1304,14 +1303,14 @@ namespace SpaceMercs {
                 TryPushFloodFillNeighbour(x, y + 1, floodFill, region, cells, stack);
             }
         }
-        private void TryPushFloodFillNeighbour(int x, int y, int[,] floodFill, int region, List<Vector2i> cells, Stack<(int x, int y)> stack) {
+        private void TryPushFloodFillNeighbour(int x, int y, int[,] floodFill, int region, List<Point> cells, Stack<(int x, int y)> stack) {
             if (x < 0 || y < 0 || x >= Width || y >= Height) return;
             if (Map[x, y] != TileType.Floor || floodFill[x, y] != 0) return;
             floodFill[x, y] = region;
-            cells.Add(new Vector2i(x, y));
+            cells.Add(new Point(x, y));
             stack.Push((x, y));
         }
-        private void JoinCells(Vector2i b1, Vector2i b2, int[,] FloodFill, Dictionary<int, List<Vector2i>> dRegions) {
+        private void JoinCells(Point b1, Point b2, int[,] FloodFill, Dictionary<int, List<Point>> dRegions) {
             // Join two cells and therefore join the relevant regions containing them
             int rtgt = FloodFill[b2.X, b2.Y];
             int sx = b1.X;
@@ -1337,7 +1336,7 @@ namespace SpaceMercs {
                 }
             } while (!bOK && (x != tx || y != ty));
         }
-        private void TunnelTo(int x, int y, int[,] FloodFill, Dictionary<int, List<Vector2i>> dRegions) {
+        private void TunnelTo(int x, int y, int[,] FloodFill, Dictionary<int, List<Point>> dRegions) {
             // Draw a tunnel in a cave map. If we break through to a new region then fill it with region 1
             Map[x, y] = TileType.Floor;
             int r = FloodFill[x, y];

@@ -60,7 +60,7 @@ namespace SpaceMercs.MainWindow {
         // Highlight aoSelected and aoHover, if they exist; Highlight current location
         private void DrawMapSelectionIcons() {
             if (aoHover != null) {
-                Matrix4 translateM = Matrix4.CreateTranslation(((Star)aoHover).MapPos);
+                Matrix4 translateM = Matrix4.CreateTranslation(((Star)aoHover).MapPos.X, ((Star)aoHover).MapPos.Y, ((Star)aoHover).MapPos.Z);
                 double StarScale = Const.MapStarScale * Math.Pow(aoHover.Radius / Const.Million, 0.28) + 0.05;
                 if (StarScale < Const.MapStarScale * 0.5) StarScale = Const.MapStarScale * 0.5;
                 Matrix4 scaleM = Matrix4.CreateScale((float)StarScale * 1.1f);
@@ -72,7 +72,7 @@ namespace SpaceMercs.MainWindow {
             }
 
             if (aoSelected != null) {
-                Matrix4 translateM = Matrix4.CreateTranslation(((Star)aoSelected).MapPos);
+                Matrix4 translateM = Matrix4.CreateTranslation(((Star)aoSelected).MapPos.X, ((Star)aoSelected).MapPos.Y, ((Star)aoSelected).MapPos.Z);
                 double StarScale = Const.MapStarScale * Math.Pow(aoSelected.Radius / Const.Million, 0.28) + 0.05;
                 if (StarScale < Const.MapStarScale * 0.5) StarScale = Const.MapStarScale * 0.5;
                 Matrix4 scaleM = Matrix4.CreateScale((float)StarScale);
@@ -171,7 +171,7 @@ namespace SpaceMercs.MainWindow {
 
         // Draw range circles from the current location
         private void DrawRangeCircles() {
-            Matrix4 translateM = Matrix4.CreateTranslation(CurrentSystem!.MapPos);
+            Matrix4 translateM = Matrix4.CreateTranslation(CurrentSystem!.MapPos.X, CurrentSystem.MapPos.Y, CurrentSystem.MapPos.Z);
             for (int range = 2; range <= 14; range += 2) {
                 float col = 0.8f - ((float)range / 20.0f);
                 flatColourShaderProgram.SetUniform("flatColour", new Vector4(col, col, col, 1f));
@@ -194,9 +194,11 @@ namespace SpaceMercs.MainWindow {
             if (aoHover == null || aoSelected == null || aoHover == aoSelected) return;
             if (Control.ModifierKeys != Keys.Alt) return; // Only display if Alt is held down            
 
+            var selectedLoc = aoSelected.GetMapLocation();
+            var hoverLoc = aoHover.GetMapLocation();
             VertexPos3D[] vertices = new VertexPos3D[2] {
-                new VertexPos3D(aoSelected.GetMapLocation()),
-                new VertexPos3D(aoHover.GetMapLocation())
+                new VertexPos3D(new Vector3(selectedLoc.X, selectedLoc.Y, selectedLoc.Z)),
+                new VertexPos3D(new Vector3(hoverLoc.X, hoverLoc.Y, hoverLoc.Z))
             };
 
             if (hoverLinkBuffer is null) hoverLinkBuffer = new VertexBuffer(vertices.ToArray(), BufferUsageHint.StreamDraw);

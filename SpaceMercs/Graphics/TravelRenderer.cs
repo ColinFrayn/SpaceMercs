@@ -202,12 +202,9 @@ namespace SpaceMercs.Graphics {
                 if (sh.Life <= 0) continue;
                 float fract = sh.Life / 20f;
                 if (fract > 1.0f) fract = 1.0f;
-                Color4 col = sh.Colour;
-                col.R *= fract;
-                col.G *= fract;
-                col.B *= fract;
-                lines.Add(new VertexPos2DCol(sh.From, col));
-                lines.Add(new VertexPos2DCol(sh.To, col));
+                Color4 col = new Color4(sh.ColourR * fract, sh.ColourG * fract, sh.ColourB * fract, sh.ColourA);
+                lines.Add(new VertexPos2DCol(new Vector2(sh.FromX, sh.FromY), col));
+                lines.Add(new VertexPos2DCol(new Vector2(sh.ToX, sh.ToY), col));
                 sh.Update();
             }
             travel.Shots.RemoveAll(s => s.Life <= 0);

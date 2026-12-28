@@ -1,5 +1,5 @@
-﻿using OpenTK.Mathematics;
-using System.Globalization;
+﻿using System.Globalization;
+using System.Numerics;
 
 namespace SpaceMercs {
     public static class Const {

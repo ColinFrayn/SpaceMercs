@@ -32,7 +32,7 @@ namespace SpaceMercs {
 
         // Static constructor sets up the root directory where all data are to be found
         static StaticData() {
-            strRootDir = Path.GetDirectoryName(Application.ExecutablePath) ?? string.Empty;
+            strRootDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             strDataDir = strRootDir + @"\Data\";
             strBitmapsDir = strRootDir + @"\Graphics\Bitmaps\";
         }

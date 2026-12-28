@@ -1,5 +1,4 @@
-﻿using SpaceMercs.Graphics;
-using SpaceMercs.Items;
+﻿using SpaceMercs.Items;
 using System.Xml;
 using static SpaceMercs.Planet;
 
@@ -105,10 +104,6 @@ namespace SpaceMercs {
             if (race is null) return Requirements is null;
             if (Requirements is null) return true;
             return race.HasResearched(this);
-        }
-
-        public TexSpecs GetTexture() {
-            return Textures.GetTexCoords(this);
         }
     }
 }

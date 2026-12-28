@@ -5,7 +5,7 @@ using SpaceMercs.Graphics.Shapes;
 namespace SpaceMercs.Graphics {
     internal static class ResourceNodeRenderer {
         public static void Display(ResourceNode rn, ShaderProgram prog, bool bLabel, bool bStatBars, bool bShowEffects, float fViewHeight, float aspect, Matrix4 viewM) {
-            TexSpecs ts = rn.ResourceType.GetTexture();
+            TexSpecs ts = Textures.GetTexCoords(rn.ResourceType);
             GL.BindTexture(TextureTarget.Texture2D, ts.ID);
             GL.Enable(EnableCap.Blend);
             GL.Disable(EnableCap.DepthTest);

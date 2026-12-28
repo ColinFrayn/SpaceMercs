@@ -132,8 +132,8 @@ namespace SpaceMercs.Graphics {
                 foreach (Star targ in st.TradeRoutes) {
                     // Only draw them from left to right, in order not to draw each one twice
                     if (st.MapPos.X < targ.MapPos.X && (st.Visited || targ.Visited)) {
-                        Color4 colFrom = st.Owner is null ? Color4.LightGray : st.Owner.Colour4;
-                        Color4 colTo = targ.Owner is null ? Color4.LightGray : targ.Owner.Colour4;
+                        Color4 colFrom = st.Owner is null ? Color4.LightGray : new Color4(st.Owner.Colour.R / 255f, st.Owner.Colour.G / 255f, st.Owner.Colour.B / 255f, 1f);
+                        Color4 colTo = targ.Owner is null ? Color4.LightGray : new Color4(targ.Owner.Colour.R / 255f, targ.Owner.Colour.G / 255f, targ.Owner.Colour.B / 255f, 1f);
                         VertexPos2DCol v1 = new VertexPos2DCol(new Vector2(st.MapPos.X, st.MapPos.Y), colFrom);
                         VertexPos2DCol v2 = new VertexPos2DCol(new Vector2(targ.MapPos.X, targ.MapPos.Y), colTo);
                         vertices.Add(v1);

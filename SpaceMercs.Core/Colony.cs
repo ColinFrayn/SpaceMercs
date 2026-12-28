@@ -515,7 +515,7 @@ namespace SpaceMercs {
                 if (cl == this) continue;
                 Star nearbySystem = cl.Location.GetSystem();
                 if (nearbySystem == thisSystem || nearbySystem.Owner != Owner) continue;
-                double distLy = (thisSystem.GetMapLocation() - nearbySystem.GetMapLocation()).Length;
+                double distLy = (thisSystem.GetMapLocation() - nearbySystem.GetMapLocation()).Length();
                 if (distLy < 10d) {
                     nearbyColonisedSystems.Add(nearbySystem);
                 }
@@ -523,7 +523,7 @@ namespace SpaceMercs {
             // Start with the current system - all colonies minus the current one
             double colonyBoost = thisSystem.GetPopulation(Owner) - BaseSize;
             foreach (Star st in nearbyColonisedSystems) {
-                double distLy = (st.GetMapLocation() - Location.GetMapLocation()).Length;
+                double distLy = (st.GetMapLocation() - Location.GetMapLocation()).Length();
                 double bonus = st.GetPopulation(Owner) / (distLy + 1d);
                 if (st.HasHyperGate) bonus *= 2;
                 colonyBoost += bonus;

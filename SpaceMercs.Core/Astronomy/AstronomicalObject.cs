@@ -1,4 +1,4 @@
-﻿using OpenTK.Mathematics;
+﻿using System.Numerics;
 using System.IO;
 using System.Xml;
 
@@ -72,7 +72,7 @@ namespace SpaceMercs {
                 }
             }
             else {
-                dist = (st1.MapPos - st2.MapPos).Length * Const.LightYear;
+                dist = (st1.MapPos - st2.MapPos).Length() * Const.LightYear;
             }
             return dist;
         }

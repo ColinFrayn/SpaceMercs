@@ -1,5 +1,4 @@
-﻿using OpenTK.Mathematics;
-using Timer = System.Windows.Forms.Timer;
+﻿using Timer = System.Windows.Forms.Timer;
 
 namespace SpaceMercs.Dialogs {
     internal partial class HyperspaceTravel : Form {
@@ -75,7 +74,7 @@ namespace SpaceMercs.Dialogs {
                 double cost = CalculateCost(distLy);
                 double durationYears = distLy / Const.HyperspaceGateTimeFactor;
                 double durationDays = (int)(durationYears * 365.2422);
-                Vector3 loc = st.GetMapLocation();
+                var loc = st.GetMapLocation();
                 arrRowDest[0] = st!.Name;
                 arrRowDest[1] = $"({loc.X},{loc.Y})";
                 arrRowDest[2] = $"{Math.Round(distLy, 2)}ly";

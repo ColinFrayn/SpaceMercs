@@ -1,4 +1,4 @@
-﻿using OpenTK.Mathematics;
+﻿using System.Numerics;
 using System.IO;
 using System.Text;
 using System.Xml;
@@ -315,14 +315,14 @@ namespace SpaceMercs {
         // Set up the star's colour
         private void SetupColour() {
             if (Temperature < 6500) {
-                BaseColour = Vector3.Subtract(cMid, cCoolest);
-                BaseColour = Vector3.Multiply(BaseColour, (float)(Temperature - 3000) / (6500 - 3000));
-                BaseColour = Vector3.Add(BaseColour, cCoolest);
+                BaseColour = cMid - cCoolest;
+                BaseColour *= (float)(Temperature - 3000) / (6500 - 3000);
+                BaseColour += cCoolest;
             }
             else {
-                BaseColour = Vector3.Subtract(cHottest, cMid);
-                BaseColour = Vector3.Multiply(BaseColour, (float)(Temperature - 6500) / (10000 - 6500));
-                BaseColour = Vector3.Add(BaseColour, cMid);
+                BaseColour = cHottest - cMid;
+                BaseColour *= (float)(Temperature - 6500) / (10000 - 6500);
+                BaseColour += cMid;
             }
         }
 

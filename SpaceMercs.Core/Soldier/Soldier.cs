@@ -1,6 +1,4 @@
-﻿using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using SpaceMercs.Items;
+﻿using SpaceMercs.Items;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Security.Cryptography;
@@ -106,7 +104,6 @@ namespace SpaceMercs {
             Stamina = MaxStamina;
             Shields = MaxShields;
             _Effects.Clear();
-            SoldierRenderer.Invalidate(this);
             Facing = 0.0;
             HasMoved = false;
             EquippedWeapon?.Reset();
@@ -1517,14 +1514,14 @@ namespace SpaceMercs {
             }
             return true;
         }
-        public bool AttackArea(MissionLevel level, int tx, int ty, IReadOnlyCollection<Vector2> aoeTiles, ItemEffect.ApplyItemEffect applyEffect, ShowMessageDelegate showMessage, VisualEffect.EffectFactory effectFactory, PlaySoundDelegate playSound) {
+        public bool AttackArea(MissionLevel level, int tx, int ty, IReadOnlyCollection<Point> aoeTiles, ItemEffect.ApplyItemEffect applyEffect, ShowMessageDelegate showMessage, VisualEffect.EffectFactory effectFactory, PlaySoundDelegate playSound) {
             if (level is null) throw new Exception("Null level in AttackLocation");
             if (EquippedWeapon is null) return false; // Should never happen
             if (Stamina < AttackCost) return false;
 
             HashSet<IEntity> targets = new HashSet<IEntity>();
-            foreach (Vector2 vec in aoeTiles) {
-                IEntity? en = level.GetEntityAt((int)vec.X, (int)vec.Y);
+            foreach (Point vec in aoeTiles) {
+                IEntity? en = level.GetEntityAt(vec.X, vec.Y);
                 if (en != null) targets.Add(en);
             }
 

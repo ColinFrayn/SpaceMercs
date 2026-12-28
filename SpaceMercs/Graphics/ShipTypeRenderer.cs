@@ -27,7 +27,7 @@ namespace SpaceMercs.Graphics {
             if (cache.Perimeter is null) {
                 // Set up the render list
                 List<VertexPos3D> vertices = new List<VertexPos3D>();
-                foreach (Vector2 pt in tp.Perimeter) {
+                foreach (var pt in tp.Perimeter) {
                     vertices.Add(new VertexPos3D(new Vector3(pt.X, pt.Y, 0f)));
                 }
                 cache.Perimeter = new GLShape(vertices.ToArray(), Enumerable.Range(0, vertices.Count).ToArray(), PrimitiveType.LineLoop);
@@ -38,7 +38,8 @@ namespace SpaceMercs.Graphics {
             ShapeCache cache = GetCache(tp);
             if (cache.Shields is null) {
                 // Triangulate the shield perimeter
-                List<Vector2> triangles = GraphicsUtils.Triangulate(tp.ShieldShape);
+                List<Vector2> shield = tp.ShieldShape.Select(p => new Vector2(p.X, p.Y)).ToList();
+                List<Vector2> triangles = GraphicsUtils.Triangulate(shield);
                 List<VertexPos3D> vertices = new List<VertexPos3D>();
                 // Set up the render list
                 foreach (Vector2 pt in triangles) {

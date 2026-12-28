@@ -1,4 +1,4 @@
-﻿using OpenTK.Mathematics;
+﻿using System.Numerics;
 using static SpaceMercs.Planet;
 
 namespace SpaceMercs {
@@ -31,10 +31,10 @@ namespace SpaceMercs {
 
             // Get the anchor colours for the map
             if (ao is Star st) {
-                col1 = Vector3.Multiply(st.BaseColour, 0.4f);
+                col1 = st.BaseColour * 0.4f;
                 col2 = st.BaseColour;
                 col3 = st.BaseColour;
-                col4 = Vector3.Multiply(st.BaseColour, 0.8f);
+                col4 = st.BaseColour * 0.8f;
                 htc = HeightToColor_Default;
             }
             else {
@@ -47,8 +47,8 @@ namespace SpaceMercs {
                 if (pt == Planet.PlanetType.Oceanic) htc = HeightToColor_Oceanic;
                 else htc = HeightToColor_Default;
             }
-            cdiff1 = Vector3.Subtract(col2, col1);
-            cdiff2 = Vector3.Subtract(col4, col3);
+            cdiff1 = col2 - col1;
+            cdiff2 = col4 - col3;
 
             // Get base displacement
             double dBase = dSeedMap[ao.Ox, ao.Oy, ao.Oz] + dSeedMap[ao.Ox + 1, ao.Oy, ao.Oz] + dSeedMap[ao.Ox, ao.Oy + 1, ao.Oz] + dSeedMap[ao.Ox + 1, ao.Oy + 1, ao.Oz];
@@ -168,12 +168,12 @@ namespace SpaceMercs {
             if (height < 0) {
                 float fract = (float)(height + 100) / 100.0f;
                 if (fract < 0.0f) fract = 0.0f;
-                col = Vector3.Add(col1, Vector3.Multiply(cdiff1, fract));
+                col = col1 + (cdiff1 * fract);
             }
             else {
                 float fract = (float)height / 100.0f;
                 if (fract > 1.0f) fract = 1.0f;
-                col = Vector3.Add(col3, Vector3.Multiply(cdiff2, fract));
+                col = col3 + (cdiff2 * fract);
             }
             return col;
         }

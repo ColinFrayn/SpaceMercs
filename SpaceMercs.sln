@@ -5,6 +5,8 @@ VisualStudioVersion = 17.4.33110.190
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SpaceMercs", "SpaceMercs\SpaceMercs.csproj", "{5941DD5B-37DA-42E3-A475-2B5A978E5059}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SpaceMercs.Core", "SpaceMercs.Core\SpaceMercs.Core.csproj", "{CD5A790D-D624-4D78-A7E7-B95810236CCB}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{AB9F990F-A016-4ED2-B3D9-562D855D9266}"
 	ProjectSection(SolutionItems) = preProject
 		.editorconfig = .editorconfig
@@ -22,6 +24,10 @@ Global
 		{5941DD5B-37DA-42E3-A475-2B5A978E5059}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5941DD5B-37DA-42E3-A475-2B5A978E5059}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{5941DD5B-37DA-42E3-A475-2B5A978E5059}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CD5A790D-D624-4D78-A7E7-B95810236CCB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CD5A790D-D624-4D78-A7E7-B95810236CCB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CD5A790D-D624-4D78-A7E7-B95810236CCB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CD5A790D-D624-4D78-A7E7-B95810236CCB}.Release|Any CPU.Build.0 = Release|Any CPU
 		{908AAF6D-4C8A-48D7-BFDB-918B319FCCF5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{908AAF6D-4C8A-48D7-BFDB-918B319FCCF5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{908AAF6D-4C8A-48D7-BFDB-918B319FCCF5}.Release|Any CPU.ActiveCfg = Release|Any CPU
