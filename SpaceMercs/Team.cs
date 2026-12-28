@@ -567,6 +567,83 @@ namespace SpaceMercs {
         public int MaximumSoldierLevel => _Soldiers.Where(s => s.IsActive)?.MaxBy(s => s.Level)?.Level ?? 0;
 
         // Utility
+        public readonly record struct HeldItem(IItem Item, Soldier? Soldier, bool Equipped, int Count);
+
+        public readonly record struct ShipPurchaseQuote(double Cost, double SalvageValue, bool IsDowngrade);
+        public enum ShipPurchaseResult { Purchased, NullShip, SameShip, CannotAfford, SpendFailed }
+        public ShipPurchaseQuote GetShipPurchaseQuote(Colony colony, ShipType st, double priceMod) {
+            double salvageValue = Math.Round(PlayerShip.CalculateSalvageValue(), 2);
+            double cost = Math.Round((st.Cost * priceMod) - salvageValue, 2);
+            return new ShipPurchaseQuote(cost, salvageValue, PlayerShip.Type.Cost > st.Cost);
+        }
+        public ShipPurchaseResult TryPurchaseShip(Colony colony, ShipType? st, double priceMod) {
+            if (st is null) return ShipPurchaseResult.NullShip;
+            if (st == PlayerShip.Type) return ShipPurchaseResult.SameShip;
+            ShipPurchaseQuote quote = GetShipPurchaseQuote(colony, st, priceMod);
+            if (quote.Cost > 0 && quote.Cost > Cash) return ShipPurchaseResult.CannotAfford;
+            if (quote.Cost > 0 && !TrySpend(quote.Cost)) return ShipPurchaseResult.SpendFailed;
+            SetTeamShip(st);
+            if (quote.Cost < 0) AddCash(-quote.Cost);
+            return ShipPurchaseResult.Purchased;
+        }
+        public void SellItems(IEnumerable<HeldItem> items, bool sellAll, double totalValue) {
+            foreach (HeldItem tp in items) {
+                IItem eq = tp.Item;
+                if (tp.Soldier is null) RemoveItemFromStores(eq, sellAll ? tp.Count : 1);
+                else {
+                    if (tp.Equipped) tp.Soldier.Unequip(eq as IEquippable);
+                    tp.Soldier.DestroyItem(eq, sellAll ? tp.Count : 1);
+                }
+            }
+            AddCash(totalValue);
+        }
+        public bool TryDismantleItems(Colony colony, IEnumerable<HeldItem> items, bool completeBatch, out int count, out Dictionary<IItem, int> remains) {
+            remains = new Dictionary<IItem, int>();
+            count = 0;
+            int lvl = colony.FoundryLevel(this);
+            foreach (HeldItem tp in items) {
+                if (tp.Item is not IEquippable eqp) return false;
+                Dictionary<IItem, int> dr = Utils.DismantleEquipment(eqp, lvl);
+                foreach (IItem it in dr.Keys) {
+                    if (remains.ContainsKey(it)) remains[it] += dr[it];
+                    else remains.Add(it, dr[it]);
+                }
+                if (tp.Soldier is null) RemoveItemFromStores(tp.Item);
+                else {
+                    if (tp.Equipped) tp.Soldier.Unequip(eqp);
+                    tp.Soldier.DestroyItem(tp.Item);
+                }
+                count++;
+            }
+            if (!completeBatch) return false;
+            if (count == 0) return true;
+            foreach (IItem r in remains.Keys) {
+                AddItem(r, remains[r]);
+            }
+            return true;
+        }
+        public bool TryDonateCash(Race rc, int amount, ShowMessageDelegate showMessage) {
+            if (!TrySpend(amount)) return false;
+            int exp = (int)((double)amount * Const.CashRelationsFactor);
+            ImproveRelations(rc, exp, showMessage);
+            return true;
+        }
+        public void DonateCore(Race rc, MissionItem core, bool spaceHulk, ShowMessageDelegate showMessage) {
+            int exp = core.Level * (spaceHulk ? Const.SpaceHulkCoreExpScale : Const.PrecursorCoreExpScale);
+            ImproveRelations(rc, exp, showMessage);
+            RemoveItemFromStoresOrSoldiers(core);
+        }
+        public enum ForgetSkillResult { Forgotten, NoSkill, CannotAfford, SpendFailed }
+        public ForgetSkillResult TryForgetUtilitySkill(Soldier s, Soldier.UtilitySkill sk) {
+            if (s.GetRawUtilityLevel(sk) == 0) return ForgetSkillResult.NoSkill;
+            if (s.TrainingCost > Cash) return ForgetSkillResult.CannotAfford;
+            if (!TrySpend(s.TrainingCost)) return ForgetSkillResult.SpendFailed;
+            s.AddUtilitySkill(sk, -1);
+            s.AddUtilitySkill(Soldier.UtilitySkill.Unspent, 1);
+            s.IncreaseTrainingCost();
+            return ForgetSkillResult.Forgotten;
+        }
+
         public void ShowStatistics(ShowMessageDelegate showMessage) {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("Team Statistics");

@@ -392,14 +392,11 @@ namespace SpaceMercs.Dialogs {
             if (dgMerchant.SelectedRows.Count == 0) return;
             int iScroll = dgMerchant.SelectedRows[0].Index - dgMerchant.FirstDisplayedScrollingRowIndex;
             if (dgMerchant.SelectedRows[0].Tag is not IItem eq) return;
-            double Cost = _colony.CostModifier * eq.Cost * PriceMod;
-            if (!_playerTeam.TrySpend(Cost)) {
+            if (!_colony.TryBuyItem(_playerTeam, eq, PriceMod)) {
                 MessageBox.Show("You cannot afford to buy that item!");
                 return;
             }
-            _playerTeam.AddItem(eq, 1);
             SoundEffects.PlaySound("CashRegister");
-            _colony.RemoveItem(eq);
             // Reinitialise the data grid after purchase to reflect the new state
             SetupMerchantDataGrid();
             // Re-highlight the correct row, if it still exists (might have bought the last one, or only showing affordable and can no longer afford)
@@ -416,21 +413,17 @@ namespace SpaceMercs.Dialogs {
         private void btHireMercenary_Click(object sender, EventArgs e) {
             if (dgMercenaries.SelectedRows.Count == 0) return;
             if (dgMercenaries.SelectedRows[0].Tag is not Soldier merc) return;
-            double Cost = merc.HireCost() * PriceMod;
-            if (Cost > _playerTeam.Cash) {
+            Colony.HireMercenaryResult hireResult = _colony.TryHireMercenary(_playerTeam, merc, PriceMod);
+            if (hireResult == Colony.HireMercenaryResult.CannotAfford) {
                 MessageBox.Show("You cannot afford to hire that soldier!");
                 return;
             }
-
-            if (_playerTeam.GetSpareBerths() < 1) {
+            if (hireResult == Colony.HireMercenaryResult.NoAccommodation) {
                 MessageBox.Show("You don't have sufficient accommodation for this new soldier.");
                 return;
             }
-
-            if (!_playerTeam.TrySpend(Cost)) return;
+            if (hireResult != Colony.HireMercenaryResult.Hired) return;
             MessageBox.Show("You have hired the soldier " + merc.Name);
-            _colony.RemoveMercenary(merc);
-            _playerTeam.AddSoldier(merc);
             SoundEffects.PlaySound("CashRegister");
             SetupMercenariesTab();
         }
@@ -444,7 +437,6 @@ namespace SpaceMercs.Dialogs {
         }
         private void btUpgradeShip_Click(object sender, EventArgs e) {
             if (dgShips.SelectedRows.Count == 0) return;
-            double SalvageValue = Math.Round(_playerTeam.PlayerShip.CalculateSalvageValue(), 2);
             if (dgShips.SelectedRows[0].Tag is not ShipType st) {
                 MessageBox.Show("Null ship type");
                 return;
@@ -455,22 +447,20 @@ namespace SpaceMercs.Dialogs {
                 return;
             }
 
-            double Cost = Math.Round((st.Cost * PriceMod) - SalvageValue, 2);
-            if (Cost > 0 && Cost > _playerTeam.Cash) {
+            Team.ShipPurchaseQuote quote = _playerTeam.GetShipPurchaseQuote(_colony, st, PriceMod);
+            if (quote.Cost > 0 && quote.Cost > _playerTeam.Cash) {
                 MessageBox.Show("You cannot afford to upgrade to that model!");
                 return;
             }
 
             // Downgrading to a less valuable ship type. WTF?
-            if (_playerTeam.PlayerShip.Type.Cost > st.Cost) {
+            if (quote.IsDowngrade) {
                 if (MessageBox.Show("This would be a downgrade. Your current ship is already better. Continue anyway?", "Really Downgrade?", MessageBoxButtons.YesNo) == DialogResult.No) return;
             }
-            if (MessageBox.Show("Really upgrade your ship to a " + st.Name + "? Total Cost = " + Cost + " credits (includes " + SalvageValue + " credits salvage value from existing ship)", "Really Buy Ship?", MessageBoxButtons.YesNo) == DialogResult.No) return;
+            if (MessageBox.Show("Really upgrade your ship to a " + st.Name + "? Total Cost = " + quote.Cost + " credits (includes " + quote.SalvageValue + " credits salvage value from existing ship)", "Really Buy Ship?", MessageBoxButtons.YesNo) == DialogResult.No) return;
 
             // Do the upgrade
-            if (Cost > 0 && !_playerTeam.TrySpend(Cost)) return;
-            _playerTeam.SetTeamShip(st);
-            if (Cost < 0) _playerTeam.AddCash(-Cost);
+            if (_playerTeam.TryPurchaseShip(_colony, st, PriceMod) != Team.ShipPurchaseResult.Purchased) return;
             SoundEffects.PlaySound("CashRegister");
             SetupShipsTab();
         }
@@ -526,29 +516,18 @@ namespace SpaceMercs.Dialogs {
             else {
                 if (MessageBox.Show($"Really dismantle these {dgInventory.SelectedRows.Count} items? This will destroy them irreversibly!", "Really Dismantle?", MessageBoxButtons.YesNo) == DialogResult.No) return;
             }
-            Dictionary<IItem, int> dRemains = new Dictionary<IItem, int>();
             List<SaleItem> lSI = new List<SaleItem>();
-            int count = 0;
-            int relations = _playerTeam.GetRelations(_colony.Owner);
-            int lvl = (_colony.BaseSize * 2) + relations - 2;
+            List<Team.HeldItem> items = new List<Team.HeldItem>();
+            bool completeBatch = true;
             foreach (DataGridViewRow row in dgInventory.SelectedRows) {
-                if (row.Tag is not SaleItem tp || tp.Item is not IEquippable eqp) return;
+                if (row.Tag is not SaleItem tp || tp.Item is null) {
+                    completeBatch = false;
+                    break;
+                }
                 lSI.Add(tp);
-                Soldier? s = tp.Soldier;
-                IItem? eq = tp.Item;
-                bool bEquipped = tp.Equipped;
-                Dictionary<IItem, int> dr = Utils.DismantleEquipment(eqp, lvl);
-                foreach (IItem it in dr.Keys) {
-                    if (dRemains.ContainsKey(it)) dRemains[it] += dr[it];
-                    else dRemains.Add(it, dr[it]);
-                }
-                if (s == null) _playerTeam.RemoveItemFromStores(eq);
-                else {
-                    if (bEquipped) s.Unequip(eqp);
-                    s.DestroyItem(eq);
-                }
-                count++;
+                items.Add(new Team.HeldItem(tp.Item, tp.Soldier, tp.Equipped, tp.Count));
             }
+            if (!_playerTeam.TryDismantleItems(_colony, items, completeBatch, out int count, out Dictionary<IItem, int> dRemains)) return;
             // Inform the user what we got back
             if (count == 0) {
                 MessageBox.Show("None of these items could be dismantled");
@@ -558,7 +537,6 @@ namespace SpaceMercs.Dialogs {
             sb.AppendLine("Dismantled " + count + " item" + (count == 1 ? "" : "s"));
             sb.AppendLine("Materials obtained:");
             foreach (IItem r in dRemains.Keys) {
-                _playerTeam.AddItem(r, dRemains[r]);
                 sb.AppendLine(r.Name + " [" + dRemains[r] + "]");
             }
             if (dRemains.Count == 0) sb.AppendLine("None");
@@ -575,7 +553,7 @@ namespace SpaceMercs.Dialogs {
             foreach (DataGridViewRow row in dgInventory.SelectedRows) {
                 if (row.Tag is not SaleItem tp || tp.Item is not IItem eq) continue;
                 tpSelected.Add(tp);
-                double SalePrice = (bAll ? tp.Count : 1.0) * eq.Cost * Const.SellDiscount * _colony.CostModifier / PriceMod;
+                double SalePrice = _colony.SellPrice(eq, bAll ? tp.Count : 1, PriceMod);
                 if ((eq is IEquippable ieq && ieq.Level > 0) || SalePrice > 10.0) bQuery = true;
                 TotalValue += SalePrice;
                 nitem += (bAll ? tp.Count : 1);
@@ -595,18 +573,13 @@ namespace SpaceMercs.Dialogs {
                 }
             }
             // Remove items from player
+            List<Team.HeldItem> items = new List<Team.HeldItem>();
             foreach (DataGridViewRow row in dgInventory.SelectedRows) {
                 if (row.Tag is not SaleItem tp) continue;
                 IItem eq = tp.Item ?? throw new Exception("Found incomprehensible equipment in DGViewRow");
-                Soldier? s = tp.Soldier;
-                bool bEquipped = tp.Equipped;
-                if (s is null) _playerTeam.RemoveItemFromStores(eq, bAll ? tp.Count : 1);
-                else {
-                    if (bEquipped) s.Unequip(eq as IEquippable);
-                    s.DestroyItem(eq, bAll ? tp.Count : 1);
-                }
+                items.Add(new Team.HeldItem(eq, tp.Soldier, tp.Equipped, tp.Count));
             }
-            _playerTeam.AddCash(TotalValue);
+            _playerTeam.SellItems(items, bAll, TotalValue);
             SoundEffects.PlaySound("CashRegister");
             if (bAll) SetupFoundryTab(null);
             else SetupFoundryTab(tpSelected);
@@ -640,10 +613,9 @@ namespace SpaceMercs.Dialogs {
         private void btExpandColony_Click(object sender, EventArgs e) {
             ShipEquipment? cb = _playerTeam.PlayerShip.GetSuitableColonyBuilder(_colony.Location);
             if (cb is null) return;
-            int dExpandBase = (int)(Const.DaysPerYear * (Const.GrowthScale + 0.5d) * _colony.CalculateGrowthRateScale());
+            int dExpandBase = _colony.ExpandDays();
             if (MessageBox.Show($"Really expand this colony?\nThis will consume your {cb.Name}\nand will reduce this growth period by {dExpandBase:N0} days", "Really Expand?", MessageBoxButtons.YesNo) == DialogResult.No) return;
-            _playerTeam.PlayerShip.RemoveColonyBuilder(_colony.Location);
-            _colony.UpdateGrowthProgress(new TimeSpan(dExpandBase, 0, 0, 0), _clock);
+            _colony.TryExpandWithColonyBuilder(_playerTeam, _clock);
             SetupDetailsTab();
         }
 
@@ -844,9 +816,7 @@ namespace SpaceMercs.Dialogs {
 
         // Diplomacy screen if Homeworld:
         private void DonateCash(int amount) {
-            if (!_playerTeam.TrySpend(amount)) return;
-            int exp = (int)((double)amount * Const.CashRelationsFactor);
-            _playerTeam.ImproveRelations(_colony.Owner, exp, (string s, Action? a) => MessageBox.Show(s));
+            if (!_playerTeam.TryDonateCash(_colony.Owner, amount, (string s, Action? a) => MessageBox.Show(s))) return;
             SetupDiplomacyTab();
         }
         private void bt100_Click(object sender, EventArgs e) {
@@ -873,9 +843,7 @@ namespace SpaceMercs.Dialogs {
 
             // Valuation -> xp
             MessageBox.Show($"The {_colony.Owner.Name} emperor sends you a personal note of thanks for your overwhelming generosity\n{_colony.Owner.Name} engineers immediately begin work analysing the mysterious device.");
-            int exp = chosenCore.Level * Const.SpaceHulkCoreExpScale;
-            _playerTeam.ImproveRelations(_colony.Owner, exp, (string s, Action? a) => MessageBox.Show(s));
-            _playerTeam.RemoveItemFromStoresOrSoldiers(chosenCore);
+            _playerTeam.DonateCore(_colony.Owner, chosenCore, true, (string s, Action? a) => MessageBox.Show(s));
             SetupDiplomacyTab();
         }
         private void btPrecursor_Click(object sender, EventArgs e) {
@@ -887,9 +855,7 @@ namespace SpaceMercs.Dialogs {
 
             // Valuation -> xp
             MessageBox.Show($"The {_colony.Owner.Name} emperor sends you a personal note of thanks for your overwhelming generosity\n{_colony.Owner.Name} scientists immediately begin work on decrypting the information stored in the mysterious device.");
-            int exp = chosenCore.Level * Const.PrecursorCoreExpScale;
-            _playerTeam.ImproveRelations(_colony.Owner, exp, (string s, Action? a) => MessageBox.Show(s));
-            _playerTeam.RemoveItemFromStoresOrSoldiers(chosenCore);
+            _playerTeam.DonateCore(_colony.Owner, chosenCore, false, (string s, Action? a) => MessageBox.Show(s));
             SetupDiplomacyTab();
         }
         private void pbExperience_Paint(object sender, PaintEventArgs e) {
@@ -919,30 +885,23 @@ namespace SpaceMercs.Dialogs {
         private void btAddNewSkill_Click(object sender, EventArgs e) {
             Soldier? s = cbSoldierToTrain.SelectedItem as Soldier;
             if (s is null) return;
-            int nut = s.GetUtilityLevel(Soldier.UtilitySkill.Unspent);
-            if (nut == 0) return;
-            if (s.HasAllUtilitySkills()) return;
+            if (!s.CanAddNewUtilitySkill()) return;
             ChooseNewUtilitySkill cnus = new ChooseNewUtilitySkill(s);
             cnus.ShowDialog(this);
             if (cnus.ChosenSkill == Soldier.UtilitySkill.Unspent) return;
-            s.AddUtilitySkill(cnus.ChosenSkill);
-            s.AddUtilitySkill(Soldier.UtilitySkill.Unspent, -1);
+            s.TryAddNewUtilitySkill(cnus.ChosenSkill);
             SetupTrainingDetails(s);
         }
         private void btIncreaseSkill_Click(object sender, EventArgs e) {
             Soldier? s = cbSoldierToTrain.SelectedItem as Soldier;
             if (s is null) return;
             if (lbUtilitySkills.SelectedIndex < 0) return;
-            int nut = s.GetUtilityLevel(Soldier.UtilitySkill.Unspent);
-            if (nut == 0) return;
             string stsk = lbUtilitySkills?.SelectedItem?.ToString() ?? string.Empty;
             if (stsk.Contains('[')) stsk = stsk.Substring(0, stsk.IndexOf("[") - 1);
             Soldier.UtilitySkill sk = (Soldier.UtilitySkill)Enum.Parse(typeof(Soldier.UtilitySkill), stsk);
-            if (s.GetRawUtilityLevel(sk) >= s.Level) return;
-            if (s.GetRawUtilityLevel(sk) >= Const.MaxUtilitySkill) return;
+            if (!s.CanIncreaseUtilitySkill(sk)) return;
             if (MessageBox.Show("Really increase this skill?", "Increase skill?", MessageBoxButtons.YesNo) == DialogResult.No) return;
-            s.AddUtilitySkill(sk);
-            s.AddUtilitySkill(Soldier.UtilitySkill.Unspent, -1);
+            s.TryIncreaseUtilitySkill(sk);
             SetupTrainingDetails(s);
 
         }
@@ -960,10 +919,7 @@ namespace SpaceMercs.Dialogs {
                 return;
             }
             if (MessageBox.Show($"Really forget one point in this skill?\nCost = {cost}cr", "Forget skill?", MessageBoxButtons.YesNo) == DialogResult.No) return;
-            if (!_playerTeam.TrySpend(s.TrainingCost)) return;
-            s.AddUtilitySkill(sk, -1);
-            s.AddUtilitySkill(Soldier.UtilitySkill.Unspent, 1);
-            s.IncreaseTrainingCost();
+            if (_playerTeam.TryForgetUtilitySkill(s, sk) != Team.ForgetSkillResult.Forgotten) return;
             SetupTrainingDetails(s);
         }
         private void lbUtilitySkills_SelectedIndexChanged(object sender, EventArgs e) {

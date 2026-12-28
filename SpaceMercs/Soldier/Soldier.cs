@@ -424,6 +424,28 @@ namespace SpaceMercs {
             if (nsk == Enum.GetValues(typeof(UtilitySkill)).Length - 1 && !UtilitySkills.ContainsKey(UtilitySkill.Unspent)) return true;
             return false;
         }
+        public bool CanAddNewUtilitySkill() {
+            return GetUtilityLevel(UtilitySkill.Unspent) > 0 && !HasAllUtilitySkills();
+        }
+        public bool TryAddNewUtilitySkill(UtilitySkill sk) {
+            if (!CanAddNewUtilitySkill()) return false;
+            if (sk == UtilitySkill.Unspent) return false;
+            AddUtilitySkill(sk);
+            AddUtilitySkill(UtilitySkill.Unspent, -1);
+            return true;
+        }
+        public bool CanIncreaseUtilitySkill(UtilitySkill sk) {
+            if (GetUtilityLevel(UtilitySkill.Unspent) == 0) return false;
+            if (GetRawUtilityLevel(sk) >= Level) return false;
+            if (GetRawUtilityLevel(sk) >= Const.MaxUtilitySkill) return false;
+            return true;
+        }
+        public bool TryIncreaseUtilitySkill(UtilitySkill sk) {
+            if (!CanIncreaseUtilitySkill(sk)) return false;
+            AddUtilitySkill(sk);
+            AddUtilitySkill(UtilitySkill.Unspent, -1);
+            return true;
+        }
         public List<UtilitySkill> UnknownUtilitySkills() {
             List<UtilitySkill> lSkills = new List<UtilitySkill>();
             Array values = Enum.GetValues(typeof(UtilitySkill));

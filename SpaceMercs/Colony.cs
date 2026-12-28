@@ -550,5 +550,35 @@ namespace SpaceMercs {
                 yield return eq;
             }
         }
+
+        public double BuyPrice(IItem eq, double priceMod) => CostModifier * eq.Cost * priceMod;
+        public double SellPrice(IItem eq, int count, double priceMod) => count * eq.Cost * Const.SellDiscount * CostModifier / priceMod;
+        public double HirePrice(Soldier merc, double priceMod) => merc.HireCost() * priceMod;
+        public int FoundryLevel(Team team) => (BaseSize * 2) + team.GetRelations(Owner) - 2;
+        public int ExpandDays() => (int)(Const.DaysPerYear * (Const.GrowthScale + 0.5d) * CalculateGrowthRateScale());
+
+        public bool TryBuyItem(Team team, IItem eq, double priceMod) {
+            if (!team.TrySpend(BuyPrice(eq, priceMod))) return false;
+            team.AddItem(eq, 1);
+            RemoveItem(eq);
+            return true;
+        }
+        public enum HireMercenaryResult { Hired, CannotAfford, NoAccommodation, SpendFailed }
+        public HireMercenaryResult TryHireMercenary(Team team, Soldier merc, double priceMod) {
+            double cost = HirePrice(merc, priceMod);
+            if (cost > team.Cash) return HireMercenaryResult.CannotAfford;
+            if (team.GetSpareBerths() < 1) return HireMercenaryResult.NoAccommodation;
+            if (!team.TrySpend(cost)) return HireMercenaryResult.SpendFailed;
+            RemoveMercenary(merc);
+            team.AddSoldier(merc);
+            return HireMercenaryResult.Hired;
+        }
+        public bool TryExpandWithColonyBuilder(Team team, GlobalClock clock) {
+            if (team.PlayerShip.GetSuitableColonyBuilder(Location) is null) return false;
+            int dExpandBase = ExpandDays();
+            team.PlayerShip.RemoveColonyBuilder(Location);
+            UpdateGrowthProgress(new TimeSpan(dExpandBase, 0, 0, 0), clock);
+            return true;
+        }
     }
 }
