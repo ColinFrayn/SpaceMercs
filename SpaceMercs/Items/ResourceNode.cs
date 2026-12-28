@@ -1,6 +1,4 @@
-﻿using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using System.IO;
+﻿using System.IO;
 using System.Xml;
 using static SpaceMercs.Delegates;
 
@@ -41,9 +39,6 @@ namespace SpaceMercs {
         }
         public void SetFacing(Utils.Direction d) { } // NOP
         public void SetFacing(double d) { } // NOP
-        public void Display(ShaderProgram prog, bool bLabel, bool bStatBars, bool bShowEffects, float fViewHeight, float aspect, Matrix4 viewM) {
-            ResourceNodeRenderer.Display(this, prog, bLabel, bStatBars, bShowEffects, fViewHeight, aspect, viewM);
-        }
         public void ResetForBattle() {
             Health = MaxHealth;
         }

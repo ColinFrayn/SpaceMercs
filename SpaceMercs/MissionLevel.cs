@@ -529,7 +529,12 @@ namespace SpaceMercs {
                     Visible[e.X + e.Size - 1, e.Y] ||
                     Visible[e.X, e.Y + e.Size - 1] ||
                     Visible[e.X + e.Size - 1, e.Y + e.Size - 1] ||
-                    Const.DEBUG_VISIBLE_ALL) e.Display(prog, bShowLabels, bShowStatBars, bShowEffects, fViewHeight, aspect, viewM);
+                    Const.DEBUG_VISIBLE_ALL) {
+                    if (e is Soldier s) SoldierRenderer.Display(s, prog, bShowLabels, bShowStatBars, bShowEffects, fViewHeight, aspect, viewM);
+                    else if (e is Creature c) CreatureRenderer.Display(c, prog, bShowLabels, bShowStatBars, bShowEffects, fViewHeight, aspect, viewM);
+                    else if (e is ResourceNode rn) ResourceNodeRenderer.Display(rn, prog, bShowLabels, bShowStatBars, bShowEffects, fViewHeight, aspect, viewM);
+                    else throw new NotImplementedException($"Unknown IEntity type : {e.GetType()}");
+                }
             }
         }
         private void DisplayItemStack(ShaderProgram prog, Point pt) {

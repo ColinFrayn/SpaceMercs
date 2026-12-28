@@ -1,6 +1,4 @@
-﻿using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using static SpaceMercs.Delegates;
+﻿using static SpaceMercs.Delegates;
 
 namespace SpaceMercs {
     public enum StatType { Strength = 1, Agility = 2, Insight = 3, Toughness = 4, Endurance = 5, Health = 6, Stamina = 7, Attack = 8, Defence = 9 };
@@ -41,7 +39,6 @@ namespace SpaceMercs {
         void SetLocation(Point p);
         void SetFacing(Utils.Direction d);
         void SetFacing(double d);
-        void Display(ShaderProgram prog, bool bLabel, bool bStatBars, bool bShowEffects, float fViewHeight, float aspect, Matrix4 viewM);
         void ResetForBattle();
         double RangeTo(IEntity en);
         double RangeTo(Point pt);

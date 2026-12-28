@@ -1,6 +1,4 @@
-﻿using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using System.IO;
+﻿using System.IO;
 using System.Security.Cryptography;
 using System.Xml;
 using static SpaceMercs.Delegates;
@@ -64,9 +62,6 @@ namespace SpaceMercs {
         }
         public void SetFacing(Utils.Direction d) { Facing = Utils.DirectionToAngle(d); }
         public void SetFacing(double d) { Facing = d; }
-        public void Display(ShaderProgram prog, bool bLabel, bool bStatBars, bool bShowEffects, float fViewHeight, float aspect, Matrix4 viewM) {
-            CreatureRenderer.Display(this, prog, bLabel, bStatBars, bShowEffects, fViewHeight, aspect, viewM);
-        }
         public void ResetForBattle() {
             Health = MaxHealth;
             Stamina = MaxStamina;
