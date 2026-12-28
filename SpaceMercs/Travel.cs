@@ -177,7 +177,7 @@ namespace SpaceMercs {
 
             // Travelling somewhere - check for an Encounter
             if ((rand.NextDouble() * (1 + EncounterCount)) < Const.EncounterFreqScale) {  // Reduce the chance of multiple encounters
-                Encounter.CheckForInterception(aoTravelFrom, aoTravelTo, fTravelTime, PlayerTeam, fElapsed / fTravelTime, ParentView.msgBox, TriggerMission);
+                Encounter.CheckForInterception(aoTravelFrom, aoTravelTo, fTravelTime, PlayerTeam, fElapsed / fTravelTime, ParentView.msgBox.PopupMessage, ParentView.msgBox.PopupConfirmation, TriggerMission);
             }
 
             // Move forward if we're not currently on a mission

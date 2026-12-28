@@ -1,8 +1,10 @@
-﻿namespace SpaceMercs {
+﻿using static SpaceMercs.Delegates;
+
+namespace SpaceMercs {
     static class Encounter {
 
         // Check if we get intercepted when journeying
-        public static void CheckForInterception(AstronomicalObject aoFrom, AstronomicalObject aoTo, double dJourneyTime, Team PlayerTeam, double dFract, GUIMessageBox msgBox, Action<Mission?> runMission) {
+        public static void CheckForInterception(AstronomicalObject aoFrom, AstronomicalObject aoTo, double dJourneyTime, Team PlayerTeam, double dFract, ShowMessageDelegate showMessage, ShowMessageDecisionDelegate showConfirmation, Action<Mission?> runMission) {
             if (dJourneyTime < Const.SecondsPerDay / 2.0) {
                 runMission(null); // Very fast drive in system, or very short hop
                 return;
@@ -87,23 +89,23 @@
 
             // Was this a hostile interception or a passive one?
             if (dIntercept > dDanger - (Const.DEBUG_ALL_ENCOUNTERS_INACTIVE ? 100000d : 15d)) {
-                InactiveEncounter(rc, dDanger - dIntercept, rand, iDiff, PlayerTeam, minDrive, msgBox, runMission);
+                InactiveEncounter(rc, dDanger - dIntercept, rand, iDiff, PlayerTeam, minDrive, showMessage, showConfirmation, runMission);
             }
             else {
-                ActiveEncounter(rc, iDiff, PlayerTeam, minDrive, msgBox, runMission, false);
+                ActiveEncounter(rc, iDiff, PlayerTeam, minDrive, showMessage, showConfirmation, runMission, false);
             }
         }
 
         // Do an inactive encounter
-        private static void InactiveEncounter(Race rc, double dDanger, Random rand, int iDiff, Team PlayerTeam, ShipEngine minDrive, GUIMessageBox msgBox, Action<Mission?> runMission) {
+        private static void InactiveEncounter(Race rc, double dDanger, Random rand, int iDiff, Team PlayerTeam, ShipEngine minDrive, ShowMessageDelegate showMessage, ShowMessageDecisionDelegate showConfirmation, Action<Mission?> runMission) {
             string strDesc = rc.Known ? rc.Name : "unidentified alien";
             string strMessage = $"You have detected a distress signal from a nearby {strDesc} vessel.\nDo you want to investigate?";
-            msgBox.PopupConfirmation(strMessage, () => ResolveInactiveEncounter(rc, dDanger, rand, iDiff, PlayerTeam, minDrive, msgBox, runMission), () => runMission(null));
+            showConfirmation(strMessage, () => ResolveInactiveEncounter(rc, dDanger, rand, iDiff, PlayerTeam, minDrive, showMessage, showConfirmation, runMission), () => runMission(null));
         }
-        private static void ResolveInactiveEncounter(Race rc, double dDanger, Random rand, int iDiff, Team PlayerTeam, ShipEngine minDrive, GUIMessageBox msgBox, Action<Mission?> runMission) {
+        private static void ResolveInactiveEncounter(Race rc, double dDanger, Random rand, int iDiff, Team PlayerTeam, ShipEngine minDrive, ShowMessageDelegate showMessage, ShowMessageDecisionDelegate showConfirmation, Action<Mission?> runMission) {
             // If race != null then it could turn out to be trap (->Active)
             if (rand.NextDouble() * 50.0 < dDanger && !Const.DEBUG_ALL_ENCOUNTERS_INACTIVE) {
-                ActiveEncounter(rc, iDiff, PlayerTeam, minDrive, msgBox, runMission, true);
+                ActiveEncounter(rc, iDiff, PlayerTeam, minDrive, showMessage, showConfirmation, runMission, true);
                 return;
             }
 
@@ -116,7 +118,7 @@
                 double dTime = Math.Round(2.0 + rand.NextDouble() * iDiff, 2);
                 string strMessageSalvage = $"You have discovered a stranded {strDesc} freighter.\nNo life forms have been detected.\nDo you want to salvage usable items (" + dTime + " days)?";
                 Mission missSalvage = Mission.CreateSalvageMission(rc, iDiff, (float)(dTime * Const.SecondsPerDay));
-                msgBox.PopupConfirmation(strMessageSalvage, () => runMission(missSalvage), () => runMission(null));
+                showConfirmation(strMessageSalvage, () => runMission(missSalvage), () => runMission(null));
                 return;
             }
 
@@ -128,18 +130,18 @@
                 double dReward = Math.Round((dTime * 5.0) + (rand.NextDouble() * (iDiff + 2.0) / 2.0), 2);
                 string strMessageRepairs = $"You have discovered a stranded {strDesc} freighter.\nThey request your help for repairs.\nTime = {dTime} days; Reward = {dReward} credits.\nWill you help?";
                 Mission missRepair = Mission.CreateRepairMission(rc, (float)(dTime * Const.SecondsPerDay), dReward); ;
-                msgBox.PopupConfirmation(strMessageRepairs, () => runMission(missRepair), () => runMission(null));
+                showConfirmation(strMessageRepairs, () => runMission(missRepair), () => runMission(null));
                 return;
             }
         
             // Otherwise you will need a hostile boarding party
             string strMessageBoarding = $"You have discovered a stranded {strDesc} vessel.\nScans have detected hostile life forms.\nDo you wish to board?";
             Mission missBoard = Mission.CreateBoardingPartyMission(rc, iDiff);
-            msgBox.PopupConfirmation(strMessageBoarding, () => runMission(missBoard), () => runMission(null));
+            showConfirmation(strMessageBoarding, () => runMission(missBoard), () => runMission(null));
         }
         
         // Do an active encounter
-        private static void ActiveEncounter(Race rc, int iDiff, Team PlayerTeam, ShipEngine minDrive, GUIMessageBox msgBox, Action<Mission?> runMission, bool ambush) {
+        private static void ActiveEncounter(Race rc, int iDiff, Team PlayerTeam, ShipEngine minDrive, ShowMessageDelegate showMessage, ShowMessageDecisionDelegate showConfirmation, Action<Mission?> runMission, bool ambush) {
             // Generate a mission, including the random ship
             Mission miss = Mission.CreateShipCombatMission(rc, iDiff, minDrive);
             string strRace = rc.Known ? rc.Name : "unidentified alien";
@@ -154,7 +156,7 @@
                 // If the ship is still underclassed then give up - the player ship is tough enough to be safe in this system
                 if (miss.ShipTarget!.EstimatedStrength * Const.ShipRelativeStrengthScale * aggressionMod < pVal) {
                     string strPassive = $"You find a harmless {strRace} vessel which flies off as soon as you arrive.";
-                    if (ambush) msgBox.PopupMessage(strPassive, () => runMission(null));
+                    if (ambush) showMessage(strPassive, () => runMission(null));
                     else runMission(null);
                     return;
                 }
@@ -164,11 +166,11 @@
             string strMessage = $"You have been ambushed by a hostile {strRace} vessel.";
             if (PlayerTeam.PlayerShip.CanOutrun(miss.ShipTarget)) {
                 string strFlee = strMessage + "\nYou can outrun the ambushers. Do you want to flee?";
-                msgBox.PopupConfirmation(strFlee, () => runMission(null), () => runMission(miss));
+                showConfirmation(strFlee, () => runMission(null), () => runMission(miss));
             }
             else {
                 string strFight = strMessage + "\nPrepare to fight!";
-                msgBox.PopupMessage(strFight, () => runMission(miss));
+                showMessage(strFight, () => runMission(miss));
             }
         }
     }
