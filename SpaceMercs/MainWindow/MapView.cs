@@ -59,7 +59,8 @@ namespace SpaceMercs.MainWindow {
                 MessageActive = () => msgBox.Active,
                 UpdateCurrentTime = UpdateCurrentTime,
                 ArriveAt = ArriveAt,
-                RunMission = miss => { RunMission(miss); }
+                RunMission = miss => { RunMission(miss); },
+                Aspect = () => Aspect
             };
         }
 

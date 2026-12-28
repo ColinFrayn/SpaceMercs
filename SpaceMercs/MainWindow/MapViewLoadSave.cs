@@ -67,7 +67,7 @@ namespace SpaceMercs.MainWindow {
             Travel? newTravel = null;
             XmlNode? xTravel = xml.SelectSingleNode("Travel");
             if (xTravel is not null) {
-                newTravel = new Travel(xTravel, newTeam, this, Clock, CreateTravelCallbacks());
+                newTravel = new Travel(xTravel, newTeam, Clock, CreateTravelCallbacks());
             }
 
             return new Tuple<Map, Team, Travel?>(newMap, newTeam, newTravel);

@@ -1,8 +1,4 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
-using SpaceMercs.MainWindow;
+﻿using OpenTK.Mathematics;
 using System.IO;
 using System.Xml;
 using static SpaceMercs.Delegates;
@@ -17,15 +13,12 @@ namespace SpaceMercs {
         private float yLeft = 0.0f, yRight = 0.0f;
         private float vLeft = 0f, vRight = 0f;
         private bool bSurrendered = false;
-        private readonly Team PlayerTeam;
-        private readonly MapView ParentView;
+        internal Team PlayerTeam { get; }
         private readonly TravelCallbacks ui;
         private int EncounterCount = 0;
         private DateTime dtStart;
         private bool bPause = false;
         private readonly Random rand = new Random();
-        private VertexBuffer? vbShot = null;
-        private VertexArray? vaShot = null;
         private readonly GlobalClock _clock;
 
         private readonly Color4 ShotColPlayer = new Color4(0.1f, 0.3f, 1.0f, 1.0f);
@@ -40,7 +33,7 @@ namespace SpaceMercs {
         private const float ChaseAccel = 0.4f;
 
 
-        private class Shot {
+        internal class Shot {
             public int Attack { get; private set; }
             public int Life { get; private set; }
             public Color4 Colour { get; private set; }
@@ -61,12 +54,13 @@ namespace SpaceMercs {
             public Vector2 From { get { return new Vector2(fx, fy); } }
             public Vector2 To { get { return new Vector2(tx, ty); } }
         }
-        private readonly List<Shot> lShots = new List<Shot>();
+        internal List<Shot> Shots { get; } = new List<Shot>();
 
-        private class Frag {
+        internal class Frag {
             private readonly float VX, VY;
-            private float X, Y;
-            private float F;
+            public float X { get; private set; }
+            public float Y { get; private set; }
+            public float F { get; private set; }
 
             public Frag(float x, float y, Random rand) {
                 X = x;
@@ -74,14 +68,6 @@ namespace SpaceMercs {
                 VX = ((float)rand.NextDouble() - 0.5f) * 0.003f;
                 VY = ((float)rand.NextDouble() - 0.5f) * 0.003f;
                 F = (float)rand.NextDouble() * (float)rand.NextDouble();
-            }
-            public void Display(ShaderProgram prog, float aspect) {
-                Matrix4 translateM = Matrix4.CreateTranslation(X - 0.0015f / aspect, Y - 0.0015f, 0f);
-                Matrix4 scaleM = Matrix4.CreateScale(0.003f / aspect, 0.003f, 1f);
-                prog.SetUniform("model", scaleM * translateM);
-                prog.SetUniform("flatColour", new Vector4(0.2f + F * 0.8f, 0.2f + F * 0.8f, 0.2f + F * 0.8f, 1f));
-                GL.UseProgram(prog.ShaderProgramHandle);
-                Square.Flat.BindAndDraw();
             }
             public void Update() {
                 X += VX / 8f;
@@ -91,10 +77,18 @@ namespace SpaceMercs {
             }
             public bool Faded => (F <= 0.0f);
         }
-        private readonly List<Frag> lFrag = new List<Frag>();
+        internal List<Frag> Frags { get; } = new List<Frag>();
 
         // Public
         public bool GameOver { get; private set; }
+        internal AstronomicalObject TravelFrom => aoTravelFrom;
+        internal AstronomicalObject TravelTo => aoTravelTo;
+        internal float TravelTime => fTravelTime;
+        internal float Elapsed => fElapsed;
+        internal float MissionElapsed => fMissionElapsed;
+        internal float Separation => fSep;
+        internal float YLeft => yLeft;
+        internal float YRight => yRight;
         public AstronomicalObject Destination {
             get {
                 if (aoTravelTo is Star st) return st.GetOutermostPlanet() ?? throw new Exception("Could not find suitable planet target for travel");
@@ -105,20 +99,18 @@ namespace SpaceMercs {
             }
         }
 
-        public Travel(AstronomicalObject aoFrom, AstronomicalObject aoTo, float fTime, Team team, MapView parent, GlobalClock clock, TravelCallbacks ui) {
+        public Travel(AstronomicalObject aoFrom, AstronomicalObject aoTo, float fTime, Team team, GlobalClock clock, TravelCallbacks ui) {
             aoTravelFrom = aoFrom;
             aoTravelTo = aoTo;
             fTravelTime = fTime;
             PlayerTeam = team;
-            ParentView = parent;
             this.ui = ui;
             _clock = clock;
             bPause = false;
             SetUp();
         }
-        public Travel(XmlNode xml, Team team, MapView parent, GlobalClock clock, TravelCallbacks ui) {
+        public Travel(XmlNode xml, Team team, GlobalClock clock, TravelCallbacks ui) {
             PlayerTeam = team;
-            ParentView = parent;
             this.ui = ui;
             _clock = clock;
 
@@ -147,7 +139,7 @@ namespace SpaceMercs {
 
         private void SetUp() {
             dtStart = _clock.CurrentTime;
-            lFrag.Clear();
+            Frags.Clear();
             GameOver = false;
         }
         public void SaveToFile(StreamWriter file) {
@@ -211,8 +203,8 @@ namespace SpaceMercs {
             }
             fMissionElapsed = 0.0f;
             if (PlayerTeam.CurrentMission.Type == Mission.MissionType.ShipCombat) {
-                lShots.Clear();
-                lFrag.Clear();
+                Shots.Clear();
+                Frags.Clear();
                 PlayerTeam.PlayerShip.InitialiseForBattle();
                 bSurrendered = false;
                 fSep = 18000.0f;
@@ -290,7 +282,7 @@ namespace SpaceMercs {
 
             // Was the enemy ship destroyed?
             if ((PlayerTeam.CurrentMission?.ShipTarget?.Hull ?? 0.0) <= 0.0) {
-                if (lFrag.Any()) return;
+                if (Frags.Any()) return;
                 bPause = true;
                 ui.ShowMessage("The enemy ship has been destroyed", null);
                 Dictionary<IItem, int> dSalvage = PlayerTeam.CurrentMission!.ShipTarget.GenerateSalvage(true, PlayerTeam.CurrentMission?.RacialOpponent);
@@ -370,13 +362,13 @@ namespace SpaceMercs {
                     for (int i = 0; i < nfrag; i++) {
                         ShipRoomDesign rF = PlayerTeam.PlayerShip.Type.Rooms[r];
                         ShipRoomDesign rT = PlayerTeam.CurrentMission.ShipTarget.PickRandomRoom(rand);
-                        float fx = (0.46f - fSpace) - ((rF.XPos + rF.Width / 2f) * 0.005f / ParentView.Aspect);
-                        float tx = (0.54f + fSpace) + ((rT.XPos + rT.Width / 2f) * 0.005f / ParentView.Aspect);
+                        float fx = (0.46f - fSpace) - ((rF.XPos + rF.Width / 2f) * 0.005f / ui.Aspect());
+                        float tx = (0.54f + fSpace) + ((rT.XPos + rT.Width / 2f) * 0.005f / ui.Aspect());
                         float fy = ShipYPos + ((rF.YPos - rF.Height / 2f) * 0.005f) + (Const.DrawBattleScale * yLeft * YScale);
                         float ty = ShipYPos + ((rT.YPos - rT.Height / 2f) * 0.005f) + (Const.DrawBattleScale * yRight * YScale);
-                        if (i == 0) lShots.Add(new Shot(ShotColPlayer, sw.Attack, fx, tx, fy, ty));
+                        if (i == 0) Shots.Add(new Shot(ShotColPlayer, sw.Attack, fx, tx, fy, ty));
                         for (int n = 0; n <= 3 + (int)(dmg * 2.0); n++) {
-                            lFrag.Add(new Frag(tx, ty, rand));
+                            Frags.Add(new Frag(tx, ty, rand));
                         }
                     }
                 }
@@ -409,13 +401,13 @@ namespace SpaceMercs {
                     for (int i = 0; i < nfrag; i++) {
                         ShipRoomDesign rF = PlayerTeam.CurrentMission.ShipTarget.Type.Rooms[r];
                         ShipRoomDesign rT = PlayerTeam.PlayerShip.PickRandomRoom(rand);
-                        float fx = (0.54f + fSpace) + ((rF.XPos + rF.Width / 2f) * 0.005f / ParentView.Aspect);
-                        float tx = (0.46f - fSpace) - ((rT.XPos + rT.Width / 2f) * 0.005f / ParentView.Aspect);
+                        float fx = (0.54f + fSpace) + ((rF.XPos + rF.Width / 2f) * 0.005f / ui.Aspect());
+                        float tx = (0.46f - fSpace) - ((rT.XPos + rT.Width / 2f) * 0.005f / ui.Aspect());
                         float fy = ShipYPos + ((rF.YPos - rF.Height / 2f) * 0.005f) + (Const.DrawBattleScale * yRight * YScale);
                         float ty = ShipYPos + ((rT.YPos - rT.Height / 2f) * 0.005f) + (Const.DrawBattleScale * yLeft * YScale);
-                        if (i == 0) lShots.Add(new Shot(ShotColEnemy, sw.Attack, fx, tx, fy, ty));
+                        if (i == 0) Shots.Add(new Shot(ShotColEnemy, sw.Attack, fx, tx, fy, ty));
                         for (int n = 0; n <= 3 + (int)(dmg * 2.0); n++) {
-                            lFrag.Add(new Frag(tx, ty, rand));
+                            Frags.Add(new Frag(tx, ty, rand));
                         }
                     }
                 }
@@ -495,210 +487,6 @@ namespace SpaceMercs {
             bPause = false;
         }
 
-        // Draw the progress with whatever is happening
-        public void Display(ShaderProgram prog, ShaderProgram colprog, double elapsedSeconds) {
-            Matrix4 projectionM = Matrix4.CreateOrthographicOffCenter(0.0f, 1.0f, 1.0f, 0.0f, -1.0f, 1.0f);
-            prog.SetUniform("projection", projectionM);
-            prog.SetUniform("view", Matrix4.Identity);
-            prog.SetUniform("model", Matrix4.Identity);
-            prog.SetUniform("textureEnabled", false);
-            prog.SetUniform("lightEnabled", false);
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
-            GL.Disable(EnableCap.DepthTest);
-
-            // Draw a large box in the centre of the screen
-            Matrix4 translateM = Matrix4.CreateTranslation(0.2f, 0.2f, 0f);
-            Matrix4 scaleM = Matrix4.CreateScale(0.6f);
-            Matrix4 modelM = scaleM * translateM;
-            prog.SetUniform("model", modelM);
-            prog.SetUniform("flatColour", new Vector4(0f, 0f, 0f, 1.0f));
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Flat.BindAndDraw();
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1.0f));
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Lines.BindAndDraw();
-
-            //  Task specific stuff
-            if (PlayerTeam.CurrentMission == null) DrawTravelProgress(prog, elapsedSeconds);
-            else if (PlayerTeam.CurrentMission.Type == Mission.MissionType.Repair) DrawRepair(prog);
-            else if (PlayerTeam.CurrentMission.Type == Mission.MissionType.Salvage) DrawSalvage(prog);
-            else if (PlayerTeam.CurrentMission.Type == Mission.MissionType.ShipCombat) DrawBattle(prog, colprog);
-        }
-        private void DrawTravelProgress(ShaderProgram prog, double elapsedSeconds) {
-            // Set up the text
-            string strDist = Utils.PrintDistance(AstronomicalObject.CalculateDistance(aoTravelFrom, aoTravelTo));
-            string strTime = string.Format("({0:%d}d {0:%h}h {0:%m}m {0:%s}s)", TimeSpan.FromSeconds(fTravelTime));
-            TextRenderOptions tro = new TextRenderOptions() {
-                Alignment = Alignment.TopMiddle,
-                Aspect = ParentView.Aspect,
-                TextColour = Color.White,
-                XPos = 0.5f,
-                YPos = 0.55f,
-                ZPos = 0.015f,
-                Scale = 0.05f
-            };
-            TextRenderer.DrawWithOptions(strDist + " " + strTime, tro);
-
-            // Progress Bar
-            float fract = (float)fElapsed / (float)fTravelTime;
-            GraphicsFunctions.DrawFramedFractBar(prog, 0.3f, 0.4f, 0.4f, 0.05f, fract, new Vector4(0f, 1f, 0f, 1f));
-
-            // Source and Target AOs
-            GL.Enable(EnableCap.DepthTest);
-            GL.DepthMask(true);
-            Matrix4 translateM = Matrix4.CreateTranslation(0.25f, 0.42f, 0f);
-            Matrix4 scaleM = Matrix4.CreateScale(1f / ParentView.Aspect, 1f, 1f);
-            Matrix4 starScaleM = Matrix4.CreateScale(0.1f, 0.1f, 0.1f);
-            prog.SetUniform("view", (aoTravelFrom is Star ? starScaleM : Matrix4.Identity) * scaleM * translateM);
-            AstronomicalObjectRenderer.DrawSelected(aoTravelFrom, prog, 8, elapsedSeconds);
-            translateM = Matrix4.CreateTranslation(0.75f, 0.42f, 0f);
-            prog.SetUniform("view", (aoTravelTo is Star ? starScaleM : Matrix4.Identity) * scaleM * translateM);
-            AstronomicalObjectRenderer.DrawSelected(aoTravelTo, prog, 8, elapsedSeconds);
-        }
-        private void DrawSalvage(ShaderProgram prog) {
-            if (PlayerTeam.CurrentMission is null) return;
-            // Set up the text
-            string strTime = string.Format("({0:%d}d {0:%h}h {0:%m}m {0:%s}s)", TimeSpan.FromSeconds(PlayerTeam.CurrentMission.TimeCost));
-            string strText = "Salvaging " + strTime;
-            TextRenderOptions tro = new TextRenderOptions() {
-                Alignment = Alignment.TopMiddle,
-                Aspect = ParentView.Aspect,
-                TextColour = Color.White,
-                XPos = 0.5f,
-                YPos = 0.55f,
-                ZPos = 0.015f,
-                Scale = 0.05f
-            };
-            TextRenderer.DrawWithOptions(strText, tro);            
-            // Progress Bar
-            float fract = fMissionElapsed / PlayerTeam.CurrentMission.TimeCost;
-            GraphicsFunctions.DrawFramedFractBar(prog, 0.3f, 0.4f, 0.4f, 0.05f, fract, new Vector4(1f, 0f, 0f, 1f));
-        }
-        private void DrawRepair(ShaderProgram prog) {
-            if (PlayerTeam.CurrentMission is null) return;
-            // Set up the text
-            string strTime = String.Format("({0:%d}d {0:%h}h {0:%m}m {0:%s}s)", TimeSpan.FromSeconds(PlayerTeam.CurrentMission.TimeCost));
-            string strText = "Repairing " + strTime;
-            TextRenderOptions tro = new TextRenderOptions() {
-                Alignment = Alignment.TopMiddle,
-                Aspect = ParentView.Aspect,
-                TextColour = Color.White,
-                XPos = 0.5f,
-                YPos = 0.55f,
-                ZPos = 0.015f,
-                Scale = 0.05f
-            };
-            TextRenderer.DrawWithOptions(strText, tro);
-            // Progress Bar
-            float fract = fMissionElapsed / PlayerTeam.CurrentMission.TimeCost;
-            GraphicsFunctions.DrawFramedFractBar(prog, 0.3f, 0.4f, 0.4f, 0.05f, fract, new Vector4(0f, 0f, 1f, 1f));
-        }
-        private void DrawBattle(ShaderProgram prog, ShaderProgram colprog) {
-            if (PlayerTeam.PlayerShip is null) throw new Exception("Battle without Player Team Ship");
-            if (PlayerTeam.CurrentMission?.ShipTarget is null) throw new Exception("Battle without Enemy Ship");
-            string strText = "Battle versus unidentified alien ship";
-            if (PlayerTeam.CurrentMission?.RacialOpponent is not null && PlayerTeam.CurrentMission.RacialOpponent.Known) strText = $"Battle versus {PlayerTeam.CurrentMission.RacialOpponent.Name} ship";
-            TextRenderOptions tro = new TextRenderOptions() {
-                Alignment = Alignment.TopMiddle,
-                Aspect = ParentView.Aspect,
-                TextColour = Color.White,
-                XPos = 0.5f,
-                YPos = 0.65f,
-                ZPos = 0.015f,
-                Scale = 0.05f
-            };
-            TextRenderer.DrawWithOptions(strText, tro);
-
-            // Setup and draw status text
-            // Player Ship Stats:
-            string strStatus = Math.Round(PlayerTeam.PlayerShip.Hull, 1) + "/" + Math.Round(PlayerTeam.PlayerShip.Type.MaxHull, 0);
-            GraphicsFunctions.DrawFramedFractBar(prog, 0.22f, 0.25f, 0.1f, 0.02f, PlayerTeam.PlayerShip.HullFract, new Vector4(0f, 1f, 0f, 1f));
-            tro.Scale = 0.04f;
-            tro.XPos = 0.27f;
-            tro.YPos = 0.27f;
-            tro.Alignment = Alignment.TopMiddle;
-            TextRenderer.DrawWithOptions(strStatus, tro);
-            if (PlayerTeam.PlayerShip.MaxShield > 0.0) {
-                strStatus = Math.Round(PlayerTeam.PlayerShip.Shield, 1) + "/" + PlayerTeam.PlayerShip.MaxShield;
-                GraphicsFunctions.DrawFramedFractBar(prog, 0.22f, 0.32f, 0.1f, 0.02f, (float)PlayerTeam.PlayerShip.ShieldFract, new Vector4(0f, 0f, 1f, 1f));
-                tro.YPos = 0.34f;
-                TextRenderer.DrawWithOptions(strStatus, tro);
-            }
-
-            // Enemy Ship Stats:
-            double stHull = Math.Max(0.0, Math.Round(PlayerTeam.CurrentMission!.ShipTarget.Hull, 1));
-            strStatus = stHull + "/" + Math.Round(PlayerTeam.CurrentMission.ShipTarget.Type.MaxHull, 0);
-            GraphicsFunctions.DrawFramedFractBar(prog, 0.68f, 0.25f, 0.1f, 0.02f, PlayerTeam.CurrentMission.ShipTarget.HullFract, new Vector4(0f, 1f, 0f, 1f));
-            tro.Scale = 0.04f;
-            tro.XPos = 0.73f;
-            tro.YPos = 0.27f;
-            tro.Alignment = Alignment.TopMiddle;
-            TextRenderer.DrawWithOptions(strStatus, tro);
-            if (PlayerTeam.CurrentMission.ShipTarget.MaxShield > 0.0) {
-                strStatus = Math.Round(PlayerTeam.CurrentMission.ShipTarget.Shield, 1) + "/" + PlayerTeam.CurrentMission.ShipTarget.MaxShield;
-                GraphicsFunctions.DrawFramedFractBar(prog, 0.68f, 0.32f, 0.1f, 0.02f, (float)PlayerTeam.CurrentMission.ShipTarget.ShieldFract, new Vector4(0f, 0f, 1f, 1f));
-                tro.YPos = 0.34f;
-                TextRenderer.DrawWithOptions(strStatus, tro);
-            }
-
-            // -- Display ships
-            float fSpace = fSep * Const.DrawBattleScale;
-
-            // Player Ship
-            Matrix4 translateM = Matrix4.CreateTranslation(0.46f - fSpace, ShipYPos + yLeft * Const.DrawBattleScale * YScale, 0f);
-            Matrix4 scaleM = Matrix4.CreateScale(-0.005f / ParentView.Aspect, 0.005f, 0.005f);
-            Matrix4 rotateM = Matrix4.CreateRotationZ(-(float)Math.Atan((yRight - yLeft) / (fSep * YScale)));
-            prog.SetUniform("view", rotateM * scaleM * translateM);
-            if (PlayerTeam.PlayerShip.Hull > 0) ShipRenderer.DrawBattle(PlayerTeam.PlayerShip, prog);
-            // Enemy Ship
-            translateM = Matrix4.CreateTranslation(0.54f + fSpace, ShipYPos + yRight * Const.DrawBattleScale * YScale, 0f);
-            scaleM = Matrix4.CreateScale(0.005f / ParentView.Aspect, 0.005f, 0.005f);
-            rotateM = Matrix4.CreateRotationZ((float)Math.Atan((yRight - yLeft) / (fSep * YScale)));
-            prog.SetUniform("view", rotateM * scaleM * translateM);
-            if (PlayerTeam.CurrentMission.ShipTarget.Hull > 0) ShipRenderer.DrawBattle(PlayerTeam.CurrentMission.ShipTarget, prog);
-
-            // Draw weapon shots (Blue = player, red = enemy, width = power) and Frag
-            UpdateShotLines();
-            if (vaShot is not null && vbShot is not null && vbShot.VertexCount > 0 && lShots.Any()) {
-                GL.UseProgram(colprog.ShaderProgramHandle);
-                GL.BindVertexArray(vaShot.VertexArrayHandle);
-                GL.DrawArrays(PrimitiveType.Lines, 0, vbShot.VertexCount);
-                GL.BindVertexArray(0);
-            }
-
-            // Draw & update any frag items
-            prog.SetUniform("view", Matrix4.Identity);
-            foreach (Frag fr in lFrag) {
-                fr.Display(prog, ParentView.Aspect);
-                fr.Update();
-            }
-            lFrag.RemoveAll(f => f.Faded);
-        }
-        private void UpdateShotLines() {
-            if (!lShots.Any()) return;
-            List<VertexPos2DCol> lines = new List<VertexPos2DCol>();
-            foreach (Shot sh in lShots) {
-                if (sh.Life <= 0) continue;
-                float fract = sh.Life / 20f;
-                if (fract > 1.0f) fract = 1.0f;
-                Color4 col = sh.Colour;
-                col.R *= fract;
-                col.G *= fract;
-                col.B *= fract;
-                lines.Add(new VertexPos2DCol(sh.From, col));
-                lines.Add(new VertexPos2DCol(sh.To, col));
-                sh.Update();
-            }
-            lShots.RemoveAll(s => s.Life <= 0);
-
-            // Display the shots that are still valid
-            if (vbShot is null) {
-                vbShot = new VertexBuffer(lines.ToArray(), BufferUsageHint.StreamDraw);
-                vaShot = new VertexArray(vbShot);
-            }
-            else vbShot.SetData(lines.ToArray());
-        }
-
         // Announce the salvage gained 
         private void AnnounceSalvage(Dictionary<IItem, int> dSalvage) {
             ui.ShowMessage("Got " + dSalvage.Count + " item(s) of salvage", null);
@@ -719,5 +507,6 @@ namespace SpaceMercs {
         public required Action<DateTime> UpdateCurrentTime { get; init; }
         public required Action<AstronomicalObject> ArriveAt { get; init; }
         public required Action<Mission> RunMission { get; init; }
+        public required Func<float> Aspect { get; init; }
     }
 }

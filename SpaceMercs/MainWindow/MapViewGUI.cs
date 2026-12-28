@@ -96,7 +96,7 @@ namespace SpaceMercs.MainWindow {
             // If we're travelling then display that
             if (TravelDetails != null) {
                 if (TravelDetails.GameOver) TravelDetails = null;
-                else TravelDetails.Display(fullShaderProgram, pos2DCol4ShaderProgram, Clock.ElapsedSeconds());
+                else TravelRenderer.Display(TravelDetails, fullShaderProgram, pos2DCol4ShaderProgram, Clock.ElapsedSeconds(), Aspect);
             }
             // Display the various GUI Buttons
             else {
@@ -394,7 +394,7 @@ namespace SpaceMercs.MainWindow {
         private void FlyTo_Continue(double jt) {
             // Set up that we're travelling somewhere
             if (aoSelected is null) throw new Exception("Attempting to set up travel to a null target");
-            TravelDetails = new Travel(PlayerTeam.CurrentPosition, aoSelected, (float)jt, PlayerTeam, this, Clock, CreateTravelCallbacks());
+            TravelDetails = new Travel(PlayerTeam.CurrentPosition, aoSelected, (float)jt, PlayerTeam, Clock, CreateTravelCallbacks());
         }
         private void OpenColonyViewDialog() {
             if (!GalaxyMap.MapIsInitialised) return;
