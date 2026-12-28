@@ -332,7 +332,7 @@ namespace SpaceMercs.MainWindow {
             flatColourShaderProgram.SetUniform("projection", projectionM);
             flatColourShaderProgram.SetUniform("model", Matrix4.Identity);
             for (int n = Effects.Count - 1; n >= 0; n--) {
-                if (Effects[n].Display(sw, Aspect, translateM, flatColourShaderProgram)) {
+                if (VisualEffectRenderer.Display(Effects[n], sw, Aspect, translateM, flatColourShaderProgram)) {
                     Effects[n].ResolveEffect(CurrentLevel, AddNewEffect, ApplyItemEffect, AnnounceMessage, PlaySoundThreaded);
                     Effects.RemoveAt(n);
                 }
