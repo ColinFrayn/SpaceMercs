@@ -104,7 +104,7 @@ namespace SpaceMercs.MainWindow {
                 for (int sx = MinSectorX; sx <= MaxSectorX; sx++) {
                     Tuple<int, int> tp = new Tuple<int, int>(sx, sy);
                     Sector sc = GalaxyMap.GetSector(tp);
-                    sc.DrawTradeRoutes(pos2DCol4ShaderProgram);
+                    SectorRenderer.DrawTradeRoutes(sc, pos2DCol4ShaderProgram);
                 }
             }
         }
@@ -128,7 +128,7 @@ namespace SpaceMercs.MainWindow {
             for (int sy = MinSectorY; sy <= MaxSectorY; sy++) {
                 for (int sx = MinSectorX; sx <= MaxSectorX; sx++) {
                     Sector sc = GalaxyMap.GetSector(sx, sy);
-                    sc.Draw(fullShaderProgram, bFadeUnvisited, bShowLabels, bShowFlags, bShowPop, fMapViewX, fMapViewY, fMapViewZ, Aspect, Clock.ElapsedSeconds(), bViewSimple);
+                    SectorRenderer.Draw(sc, fullShaderProgram, bFadeUnvisited, bShowLabels, bShowFlags, bShowPop, fMapViewX, fMapViewY, fMapViewZ, Aspect, Clock.ElapsedSeconds(), bViewSimple);
                 }
             }
         }
