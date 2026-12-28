@@ -227,7 +227,7 @@ namespace SpaceMercs {
         public int MaxShield { get; private set; }
         public int Attack { get; private set; }
         public int Defence { get; private set; }
-        public int Armour { get { return Type.Armour + ArmourType?.BaseArmour ?? 0; } }
+        public int Armour { get { return Type.Armour + (ArmourType?.BaseArmour ?? 0); } }
         public double WeaponRange { get; private set; }
 
         public static Ship GenerateStarterShip(Team tm, ShipType? st = null) {
@@ -631,8 +631,8 @@ namespace SpaceMercs {
                     Shield -= dmg;
                     return 0d;
                 }
-                Shield = 0d;
                 dmg -= Shield;
+                Shield = 0d;
             }
             dmg *= (double)(100 - Armour) / 100d; // Ship armour is a %age reduction
             if (dmg <= 0d) return 0d;
