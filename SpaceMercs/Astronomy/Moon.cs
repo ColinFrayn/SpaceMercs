@@ -1,7 +1,4 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
+﻿using SpaceMercs.Graphics;
 using System.IO;
 using System.Xml;
 using static SpaceMercs.Planet;
@@ -102,45 +99,16 @@ namespace SpaceMercs {
 
         // Overrides
         public override void DrawBaseIcon(ShaderProgram prog) {
-            if (Colony is null) return;
-            float scale = Const.PlanetScale * Const.MoonScale * 1.5f;
-            ColonyRenderer.DrawBaseIcon(Colony, prog, scale);
+            MoonRenderer.DrawBaseIcon(this, prog);
         }
         public override void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds) {
-            float scale = DrawScale * Const.PlanetScale * Const.MoonScale;
-            Matrix4 pScaleM = Matrix4.CreateScale(scale);
-            Matrix4 pTurnM = Matrix4.CreateRotationY(RotationAngle(elapsedSeconds));
-            Matrix4 pRotateM = Matrix4.CreateRotationX((float)Math.PI / 2f);
-            Matrix4 modelM = pRotateM * pTurnM * pScaleM;
-            prog.SetUniform("model", modelM);
-
-            prog.SetUniform("lightEnabled", true);
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("texPos", 0f, 0f);
-            prog.SetUniform("texScale", 1f, 1f);
-
-            SetupTextureMap(32, 16);
-            GL.ActiveTexture(TextureUnit.Texture0);
-            GL.BindTexture(TextureTarget.Texture2D, iTexture);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Sphere.CachedBuildAndDraw(Level, true);
-            GL.BindTexture(TextureTarget.Texture2D, 0);
+            MoonRenderer.DrawSelected(this, prog, Level, elapsedSeconds);
         }
         public override void SetupTextureMap(int width, int height) {
-            if (iTexture == -1 || texture == null) iTexture = GL.GenTexture();
-            else {
-                if (texture.Length >= (width * height * 3)) return;
-            }
-            texture = Terrain.GenerateMap(this, width, height);
-            GL.BindTexture(TextureTarget.Texture2D, iTexture);
-            GL.TexEnv(TextureEnvTarget.TextureEnv, TextureEnvParameter.TextureEnvMode, (float)TextureEnvMode.Modulate);
-            GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgb, width, height, 0, PixelFormat.Rgb, PixelType.UnsignedByte, texture);
-            Textures.SetTextureParameters();
+            MoonRenderer.SetupTextureMap(this, width, height);
         }
         public override void ClearData() {
-            GL.DeleteTexture(iTexture);
-            texture = null;
-            iTexture = -1;
+            MoonRenderer.ClearTexture(this);
         }
         public override void SetName(string str) {
             // Meh
