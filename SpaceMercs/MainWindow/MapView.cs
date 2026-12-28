@@ -80,7 +80,24 @@ namespace SpaceMercs.MainWindow {
             CenterWindow();
 
             // Load static data and close if this fails
-            if (!StaticData.LoadAll()) this.Close();
+            if (!StaticData.LoadAll()) {
+                MessageBox.Show(StaticData.LastLoadError ?? "Static data failed to load", StaticData.LastLoadErrorTitle ?? "Error in Static Data Load", MessageBoxButtons.OK);
+                this.Close();
+                return;
+            }
+            try {
+                Textures.LoadTextureFiles(StaticData.BitmapsLocation);
+                foreach (CreatureGroup gp in StaticData.CreatureGroups) {
+                    string strCreatureTextureFile = Path.Combine(StaticData.BitmapsLocation, gp.Filename.Replace(".xml", ".bmp"));
+                    if (!File.Exists(strCreatureTextureFile)) continue;
+                    gp.SetTextureBitmap(new Bitmap(strCreatureTextureFile));
+                }
+            }
+            catch (Exception ex) {
+                MessageBox.Show("Failed to load texture data : " + ex.Message, "Texture error", MessageBoxButtons.OK);
+                this.Close();
+                return;
+            }
 
             // Load background data
             string strBackgroundBitmapFile = Path.Combine(StaticData.GraphicsLocation, @"Backgrounds\Background1.bmp");

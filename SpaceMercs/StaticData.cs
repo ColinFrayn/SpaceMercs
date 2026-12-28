@@ -9,6 +9,9 @@ namespace SpaceMercs {
         private static readonly string strBitmapsDir, strDataDir, strRootDir;
         public static Race HumanRace { get; private set; }
         public static string GraphicsLocation => strRootDir + @"\Graphics\";
+        public static string BitmapsLocation => strBitmapsDir;
+        public static string? LastLoadErrorTitle { get; private set; }
+        public static string? LastLoadError { get; private set; }
 
         // All loaded data : Loads through reflection in this order!
 #pragma warning disable 0649
@@ -36,6 +39,8 @@ namespace SpaceMercs {
 
         // Load up all static data types via reflection
         public static bool LoadAll() {
+            LastLoadErrorTitle = null;
+            LastLoadError = null;
             // Get a list of all public List<>s in this class
             Type tpThis = MethodBase.GetCurrentMethod()?.DeclaringType ?? throw new Exception("Could not get declaring type");
             foreach (FieldInfo fi in tpThis.GetFields(BindingFlags.Public | BindingFlags.Static)) {
@@ -59,24 +64,19 @@ namespace SpaceMercs {
                 res.Requirements?.ParsePrerequisites();
             }
 
-            // Load all texture bitmaps
-            try {
-                Textures.LoadTextureFiles(strBitmapsDir);
-            }
-            catch (Exception ex) {
-                MessageBox.Show("Failed to load texture data : " + ex.Message, "Texture error", MessageBoxButtons.OK);
-                return false;
-            }
-
             // Setup a shortcut to Race[0] = Human race
             Race? human = GetRaceByName("Human");
             if (human is null) {
-                MessageBox.Show("Failed to ID HumanRace in static data", "Static Data Initialisation error", MessageBoxButtons.OK);
-                return false;
+                return ConfigureFailMessage("Static Data Initialisation error", "Failed to ID HumanRace in static data");
             }
             HumanRace = human;
 
             return true;
+        }
+        private static bool ConfigureFailMessage(string title, string message) {
+            LastLoadErrorTitle = title;
+            LastLoadError = message;
+            return false;
         }
         private static bool LoadDataFile(FieldInfo fi) {
             Type tp = fi.FieldType.GetGenericArguments()[0];
@@ -91,19 +91,16 @@ namespace SpaceMercs {
                 xDoc.Load(strFile);
             }
             catch (Exception ex) {
-                MessageBox.Show("Error loading datafile " + strFile + ". Error:" + ex.Message, "Error in Static Data Load", MessageBoxButtons.OK);
-                return false;
+                return ConfigureFailMessage("Error in Static Data Load", "Error loading datafile " + strFile + ". Error:" + ex.Message);
             }
 
             if (xDoc.GetElementsByTagName(tp.Name).Count == 0) {
-                MessageBox.Show("Could not find any elements labelled " + tp.Name + " in data file " + strFile, "Error in Static Data Load", MessageBoxButtons.OK);
-                return false;
+                return ConfigureFailMessage("Error in Static Data Load", "Could not find any elements labelled " + tp.Name + " in data file " + strFile);
             }
 
             ConstructorInfo? ctor = tp.GetConstructor(new[] { typeof(XmlNode) });
             if (ctor is null) {
-                MessageBox.Show("Could not find a constructor for type " + tp.Name + " that takes XmlNode", "Error in Static Data Load", MessageBoxButtons.OK);
-                return false;
+                return ConfigureFailMessage("Error in Static Data Load", "Could not find a constructor for type " + tp.Name + " that takes XmlNode");
             }
 
             // Load all elements in this file
@@ -113,8 +110,7 @@ namespace SpaceMercs {
                     newList.Add(instance);
                 }
                 catch (Exception ex) {
-                    MessageBox.Show("Error loading " + tp.Name + " data element " + newList.Count.ToString() + ". Error:" + ex.Message, "Error in Static Data Load", MessageBoxButtons.OK);
-                    return false;
+                    return ConfigureFailMessage("Error in Static Data Load", "Error loading " + tp.Name + " data element " + newList.Count.ToString() + ". Error:" + ex.Message);
                 }
             }
 
@@ -127,8 +123,7 @@ namespace SpaceMercs {
 
             ConstructorInfo? ctor = tp.GetConstructor(new[] { typeof(XmlNode), typeof(CreatureGroup) });
             if (ctor is null) {
-                MessageBox.Show("Could not find a constructor for type " + tp.Name + " that takes (XmlNode,string)", "Error in Static Data Load", MessageBoxButtons.OK);
-                return false;
+                return ConfigureFailMessage("Error in Static Data Load", "Could not find a constructor for type " + tp.Name + " that takes (XmlNode,string)");
             }
 
             // Load all creature groups in turn
@@ -145,12 +140,10 @@ namespace SpaceMercs {
                 xDoc.Load(strFile);
             }
             catch (Exception ex) {
-                MessageBox.Show("Error loading datafile " + strFile + ". Error:" + ex.Message, "Error in Static Data Load", MessageBoxButtons.OK);
-                return false;
+                return ConfigureFailMessage("Error in Static Data Load", "Error loading datafile " + strFile + ". Error:" + ex.Message);
             }
             if (xDoc.GetElementsByTagName(tp.Name).Count == 0) {
-                MessageBox.Show("Could not find any elements labelled " + tp.Name + " in data file " + strFile, "Error in Static Data Load", MessageBoxButtons.OK);
-                return false;
+                return ConfigureFailMessage("Error in Static Data Load", "Could not find any elements labelled " + tp.Name + " in data file " + strFile);
             }
 
             int Count = 0;
@@ -162,17 +155,9 @@ namespace SpaceMercs {
                     if (ct.IsBoss) gp.AddBoss(ct);
                 }
                 catch (Exception ex) {
-                    MessageBox.Show("Error loading " + tp.Name + " data element " + Count.ToString() + ". Error:" + ex.Message, "Error in Static Data Load", MessageBoxButtons.OK);
-                    return false;
+                    return ConfigureFailMessage("Error in Static Data Load", "Error loading " + tp.Name + " data element " + Count.ToString() + ". Error:" + ex.Message);
                 }
                 Count++;
-            }
-
-            // Attempt to load texture file, if it exists
-            string strCreatureTextureFile = Path.Combine(strBitmapsDir, $"{gp.Filename.Replace(".xml",".bmp")}");
-            if (File.Exists(strCreatureTextureFile)) {
-                Bitmap TextureBitmap = new Bitmap(strCreatureTextureFile);
-                gp.SetTextureBitmap(TextureBitmap);                
             }
 
             return true;
@@ -321,8 +306,7 @@ namespace SpaceMercs {
                 xDoc.Load(strFile);
             }
             catch (Exception ex) {
-                MessageBox.Show("Error loading datafile " + strFile + ". Error:" + ex.Message, "Error in MaterialType Re-Load", MessageBoxButtons.OK);
-                return false;
+                return ConfigureFailMessage("Error in MaterialType Re-Load", "Error loading datafile " + strFile + ". Error:" + ex.Message);
             }
 
             // Load all elements in this file
@@ -335,8 +319,7 @@ namespace SpaceMercs {
                     mat!.LoadRequirements(node);
                 }
                 catch (Exception ex) {
-                    MessageBox.Show($"Error loading requirements for MaterialType {node.Name}. Error:" + ex.Message, "Error in Static Data Load", MessageBoxButtons.OK);
-                    return false;
+                    return ConfigureFailMessage("Error in Static Data Load", $"Error loading requirements for MaterialType {node.Name}. Error:" + ex.Message);
                 }
             }
             return true;
