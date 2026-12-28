@@ -1,7 +1,4 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
+﻿using OpenTK.Mathematics;
 using System.Xml;
 
 namespace SpaceMercs {
@@ -46,36 +43,6 @@ namespace SpaceMercs {
         private const double dRad = 0.25;
         private int MinX = 1000, MaxX = -1000;
         private int MinY = 1000, MaxY = -1000;
-        private GLShape? _glPerimeter = null;
-        private GLShape? GLPerimeter {
-            get {
-                if (_glPerimeter is null) {
-                    // Set up the render list
-                    List<VertexPos3D> vertices = new List<VertexPos3D>();
-                    foreach (Vector2 pt in Perimeter) {
-                        vertices.Add(new VertexPos3D(new Vector3(pt.X, pt.Y, 0f)));
-                    }
-                    _glPerimeter = new GLShape(vertices.ToArray(), Enumerable.Range(0, vertices.Count).ToArray(), PrimitiveType.LineLoop);
-                }
-                return _glPerimeter;
-            }
-        }
-        private GLShape? _glShields = null;
-        private GLShape? GLShields {
-            get {
-                if (_glShields is null) {
-                    // Triangulate the shield perimeter
-                    List<Vector2> triangles = GraphicsUtils.Triangulate(ShieldShape);
-                    List<VertexPos3D> vertices = new List<VertexPos3D>();
-                    // Set up the render list
-                    foreach (Vector2 pt in triangles) {
-                        vertices.Add(new VertexPos3D(new Vector3(pt.X, pt.Y, 0f)));
-                    }
-                    _glShields = new GLShape(vertices.ToArray(), Enumerable.Range(0, vertices.Count).ToArray(), PrimitiveType.Triangles);
-                }
-                return _glShields;
-            }
-        }
 
         public ShipType() {
             Description = "No description";
@@ -373,12 +340,6 @@ namespace SpaceMercs {
             if (!Rooms.Any()) return;
             Perimeter = GeneratePerimeter(Layout, XShift);
         }
-        public void DrawPerimeter(ShaderProgram prog) {
-            if (GLPerimeter is null) return;
-            GL.UseProgram(prog.ShaderProgramHandle);
-            GLPerimeter.BindAndDraw();
-        }
-
         // Calculate the shape of shields, if any are installed
         private void SetupShieldShape(int XShift) {
             if (!Rooms.Any()) return;
@@ -402,11 +363,6 @@ namespace SpaceMercs {
             }
 
             ShieldShape = GeneratePerimeter(ShieldLayout, XShift);
-        }
-        public void DrawShields(ShaderProgram prog) {
-            if (GLShields is null) return;
-            GL.UseProgram(prog.ShaderProgramHandle);
-            GLShields.BindAndDraw();
         }
 
         // Calculate perimeter of arbitrary layout

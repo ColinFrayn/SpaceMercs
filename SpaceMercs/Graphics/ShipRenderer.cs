@@ -13,7 +13,7 @@ namespace SpaceMercs.Graphics {
             // Shields
             if (sh.MaxShield > 0.0) {
                 prog.SetUniform("flatColour", new Vector4(0f, 0f, 1f, 1f));
-                sh.Type.DrawShields(prog);
+                ShipTypeRenderer.DrawShields(sh.Type, prog);
             }
 
             // Background / corridors
@@ -117,7 +117,7 @@ namespace SpaceMercs.Graphics {
             if (bHoverHull) prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
             else prog.SetUniform("flatColour", new Vector4(0.4f, 0.4f, 0.4f, 1f));
             prog.SetUniform("model", Matrix4.Identity);
-            sh.Type.DrawPerimeter(prog);
+            ShipTypeRenderer.DrawPerimeter(sh.Type, prog);
         }
 
         // Draw this ship when in battle
@@ -127,7 +127,7 @@ namespace SpaceMercs.Graphics {
                 float shieldVis = (sh.ShieldFract > 0.6) ? 1.0f : (float)(sh.ShieldFract * 0.8 / 0.6) + 0.2f;
                 prog.SetUniform("flatColour", new Vector4(0f, Math.Max(0.0f, shieldVis - 0.6f), shieldVis, 1.0f));
                 prog.SetUniform("model", Matrix4.CreateScale(1.0f));
-                sh.Type.DrawShields(prog);
+                ShipTypeRenderer.DrawShields(sh.Type, prog);
             }
 
             for (int rno = 0; rno < sh.Type.Rooms.Count; rno++) {
@@ -165,7 +165,7 @@ namespace SpaceMercs.Graphics {
 
             prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
             prog.SetUniform("model", Matrix4.Identity);
-            sh.Type.DrawPerimeter(prog);
+            ShipTypeRenderer.DrawPerimeter(sh.Type, prog);
         }
 
         // Draw the equipment in a room
