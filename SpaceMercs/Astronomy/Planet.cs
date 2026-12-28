@@ -1,7 +1,4 @@
-﻿using OpenTK.Graphics.OpenGL;
-using OpenTK.Mathematics;
-using SpaceMercs.Graphics;
-using SpaceMercs.Graphics.Shapes;
+﻿using SpaceMercs.Graphics;
 using System.IO;
 using System.Xml;
 
@@ -204,57 +201,6 @@ namespace SpaceMercs {
             return null;
         }
 
-        // Build texture maps for the planets' radial brightness maps
-        public static void BuildPlanetHalo() {
-            double RMin = 0.8;
-            GL.ActiveTexture(TextureUnit.Texture0);
-            Textures.iPlanetHalo = GL.GenTexture();
-            Textures.bytePlanetHalo = new byte[Textures.PlanetHaloTextureSize * Textures.PlanetHaloTextureSize * 3];
-            for (int y = 0; y < Textures.PlanetHaloTextureSize; y++) {
-                double dy = ((double)Textures.PlanetHaloTextureSize / 2.0) - ((double)y + 0.5);
-                for (int x = 0; x < Textures.PlanetHaloTextureSize; x++) {
-                    double dx = ((double)Textures.PlanetHaloTextureSize / 2.0) - ((double)x + 0.5);
-                    double r = Math.Pow((dx * dx) + (dy * dy), 0.5) * 2.0 / (double)Textures.PlanetHaloTextureSize;
-                    byte val;
-                    if (r > 1.0) val = 0;
-                    else if (r < RMin) val = 255;
-                    else val = (byte)((1.0 - ((r - RMin) / (1.0 - RMin))) * 255.0);
-                    Textures.bytePlanetHalo[((y * Textures.PlanetHaloTextureSize) + x) * 3 + 0] = val;
-                    Textures.bytePlanetHalo[((y * Textures.PlanetHaloTextureSize) + x) * 3 + 1] = val;
-                    Textures.bytePlanetHalo[((y * Textures.PlanetHaloTextureSize) + x) * 3 + 2] = val;
-                }
-            }
-            GL.BindTexture(TextureTarget.Texture2D, Textures.iPlanetHalo);
-            GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgb, Textures.PlanetHaloTextureSize, Textures.PlanetHaloTextureSize, 0, PixelFormat.Rgb, PixelType.UnsignedByte, Textures.bytePlanetHalo);
-            Textures.SetTextureParameters();
-            GL.TexEnv(TextureEnvTarget.TextureEnv, TextureEnvParameter.TextureEnvMode, (float)TextureEnvMode.Modulate);
-        }
-
-        // Draw a halo-type atmosphere effect round a planet
-        public void DrawHalo(ShaderProgram prog) {
-            if (Type == PlanetType.Gas) return;
-
-            float pscale = DrawScale * Const.PlanetScale * 2.16f;
-            if (Type == PlanetType.Oceanic) pscale *= 1.1f;
-            if (Type == PlanetType.Ice) pscale *= 1.05f;
-
-            Matrix4 pScaleM = Matrix4.CreateScale(pscale);
-            Matrix4 pTranslationM = Matrix4.CreateTranslation(-0.5f, -0.5f, 0f);
-            prog.SetUniform("model", pTranslationM * pScaleM);
-
-            prog.SetUniform("flatColour", new Vector4(1f, 1f, 1f, 1f));
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("lightEnabled", false);
-            prog.SetUniform("texPos", 0f, 0f);
-            prog.SetUniform("texScale", 1f, 1f);
-
-            GL.ActiveTexture(TextureUnit.Texture0);
-            GL.BindTexture(TextureTarget.Texture2D, Textures.iPlanetHalo);
-
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Square.Textured.BindAndDraw();
-        }
-
         // Generate the moons for this planet
         public void GenerateMoons(int pdensity, int minMoons = 0) {
             Random rnd = new Random(Seed);
@@ -331,44 +277,16 @@ namespace SpaceMercs {
 
         // Overrides
         public override void DrawBaseIcon(ShaderProgram prog) {
-            if (Colony is null) return;
-            float scale = Const.PlanetScale * 1.8f;
-            ColonyRenderer.DrawBaseIcon(Colony, prog, scale);
+            PlanetRenderer.DrawBaseIcon(this, prog);
         }
         public override void DrawSelected(ShaderProgram prog, int Level, double elapsedSeconds) {
-            float scale = DrawScale * Const.PlanetScale;
-            Matrix4 pScaleM = Matrix4.CreateScale(scale);
-            Matrix4 pTurnM = Matrix4.CreateRotationY(RotationAngle(elapsedSeconds));
-            Matrix4 pRotateM = Matrix4.CreateRotationX((float)Math.PI / 2f);
-            Matrix4 modelM = pRotateM * pTurnM * pScaleM;
-            prog.SetUniform("model", modelM);
-
-            prog.SetUniform("lightEnabled", true);
-            prog.SetUniform("textureEnabled", true);
-            prog.SetUniform("texPos", 0f, 0f);
-            prog.SetUniform("texScale", 1f, 1f);
-            GL.ActiveTexture(TextureUnit.Texture0);
-            SetupTextureMap(64, 32);
-            GL.BindTexture(TextureTarget.Texture2D, iTexture);
-            GL.UseProgram(prog.ShaderProgramHandle);
-            Sphere.CachedBuildAndDraw(Level, true);
-            GL.BindTexture(TextureTarget.Texture2D, 0);
+            PlanetRenderer.DrawSelected(this, prog, Level, elapsedSeconds);
         }
         public override void SetupTextureMap(int width, int height) {
-            if (iTexture == -1 || texture == null) iTexture = GL.GenTexture();
-            else {
-                if (texture.Length >= (width * height * 3)) return;
-            }
-            texture = Terrain.GenerateMap(this, width, height);
-            GL.BindTexture(TextureTarget.Texture2D, iTexture);
-            GL.TexEnv(TextureEnvTarget.TextureEnv, TextureEnvParameter.TextureEnvMode, (float)TextureEnvMode.Modulate);
-            GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgb, width, height, 0, PixelFormat.Rgb, PixelType.UnsignedByte, texture);
-            Textures.SetTextureParameters();
+            PlanetRenderer.SetupTextureMap(this, width, height);
         }
         public override void ClearData() {
-            GL.DeleteTexture(iTexture);
-            iTexture = -1;
-            texture = null;
+            PlanetRenderer.ClearTexture(this);
             foreach (Moon mn in Moons) {
                 mn.ClearData();
             }

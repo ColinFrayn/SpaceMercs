@@ -1,5 +1,6 @@
 ﻿using OpenTK.Graphics.OpenGL;
 using OpenTK.Mathematics;
+using SpaceMercs.Graphics;
 using SpaceMercs.Graphics.Shapes;
 using Keys = OpenTK.Windowing.GraphicsLibraryFramework.Keys;
 
@@ -70,7 +71,7 @@ namespace SpaceMercs.MainWindow {
                 pl.DrawSelected(fullShaderProgram, Level, elapsedSeconds);
 
                 // Draw all other Planet icons
-                pl.DrawHalo(fullShaderProgram);
+                PlanetRenderer.DrawHalo(pl, fullShaderProgram);
 
                 if (bShowLabels && !string.IsNullOrEmpty(pl.Name)) {
                     float dskip = (pl.Colony != null) ? 0.06f : 0.01f;

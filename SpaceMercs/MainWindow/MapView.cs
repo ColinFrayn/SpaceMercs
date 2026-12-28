@@ -227,7 +227,7 @@ namespace SpaceMercs.MainWindow {
 
         private void SetupGLComponents() {
             MakeCurrent();
-            Planet.BuildPlanetHalo();
+            PlanetRenderer.BuildPlanetHalo();
             SetupGUIElements();
             ThisDispatcher = Dispatcher.CurrentDispatcher;
 
