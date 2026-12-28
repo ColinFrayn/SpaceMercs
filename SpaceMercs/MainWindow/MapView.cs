@@ -88,11 +88,7 @@ namespace SpaceMercs.MainWindow {
             }
             try {
                 Textures.LoadTextureFiles(StaticData.BitmapsLocation);
-                foreach (CreatureGroup gp in StaticData.CreatureGroups) {
-                    string strCreatureTextureFile = Path.Combine(StaticData.BitmapsLocation, gp.Filename.Replace(".xml", ".bmp"));
-                    if (!File.Exists(strCreatureTextureFile)) continue;
-                    gp.SetTextureBitmap(new Bitmap(strCreatureTextureFile));
-                }
+                CreatureRenderer.LoadGroupTextures(StaticData.BitmapsLocation);
             }
             catch (Exception ex) {
                 MessageBox.Show("Failed to load texture data : " + ex.Message, "Texture error", MessageBoxButtons.OK);

@@ -1,12 +1,91 @@
 using OpenTK.Graphics.OpenGL;
 using OpenTK.Mathematics;
 using SpaceMercs.Graphics.Shapes;
+using System.Drawing.Imaging;
+using System.IO;
 
 namespace SpaceMercs.Graphics {
     internal static class CreatureRenderer {
+        private sealed class GroupTextureCache {
+            public BitmapData? TextureData;
+            public int TextureID = -1;
+        }
+        private sealed class TypeTextureCache {
+            public int TextureID = -1;
+            public int TextureShieldsID = -1;
+        }
+        private static readonly Dictionary<CreatureGroup, GroupTextureCache> groupTextures = [];
+        private static readonly Dictionary<CreatureType, TypeTextureCache> typeTextures = [];
+
+        public static void LoadGroupTextures(string bitmapsLocation) {
+            foreach (CreatureGroup gp in StaticData.CreatureGroups) {
+                string strCreatureTextureFile = Path.Combine(bitmapsLocation, gp.Filename.Replace(".xml", ".bmp"));
+                if (!File.Exists(strCreatureTextureFile)) continue;
+                SetTextureBitmap(gp, new Bitmap(strCreatureTextureFile));
+            }
+        }
+        private static void SetTextureBitmap(CreatureGroup gp, Bitmap bmp) {
+            GroupTextureCache cache = GetGroupCache(gp);
+            cache.TextureData = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        }
+        public static TexSpecs GetTexture(CreatureType tp, bool bShields) {
+            TexSpecs? ts = GetTexDetails(tp.Group, tp.TexX, tp.TexY, tp.TexSz);
+            if (ts is not null) return ts.Value;
+            TypeTextureCache cache = GetTypeCache(tp);
+            int itexid = -1;
+            if (bShields) {
+                if (cache.TextureShieldsID == -1) cache.TextureShieldsID = Textures.GenerateDefaultCreatureTexture(tp, true);
+                itexid = cache.TextureShieldsID;
+            }
+            else {
+                if (cache.TextureID == -1) cache.TextureID = Textures.GenerateDefaultCreatureTexture(tp, false);
+                itexid = cache.TextureID;
+            }
+            return new TexSpecs(itexid, 0f, 0f, 1f, 1f);
+        }
+        private static TexSpecs? GetTexDetails(CreatureGroup gp, int x, int y, int sz) {
+            GroupTextureCache cache = GetGroupCache(gp);
+            if (cache.TextureData is null || x == -1 || y == -1 || sz == -1) return null;
+            if (cache.TextureID == -1) {
+                cache.TextureID = GL.GenTexture();
+                GL.BindTexture(TextureTarget.Texture2D, cache.TextureID);
+                GL.TexEnv(TextureEnvTarget.TextureEnv, TextureEnvParameter.TextureEnvMode, (float)TextureEnvMode.Modulate);
+
+                // Make white colours all transparent
+                int texture_size = cache.TextureData.Width * cache.TextureData.Height * 4;
+                byte[] bytes = new byte[texture_size];
+                System.Runtime.InteropServices.Marshal.Copy(cache.TextureData.Scan0, bytes, 0, texture_size);
+                for (int i = 0; i < cache.TextureData.Width * cache.TextureData.Height; i++) {
+                    if (bytes[i * 4 + 0] == 255 && bytes[i * 4 + 1] == 255 && bytes[i * 4 + 2] == 255) bytes[i * 4 + 3] = 0;
+                }
+                GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba, cache.TextureData.Width, cache.TextureData.Height, 0, OpenTK.Graphics.OpenGL.PixelFormat.Bgra, PixelType.UnsignedByte, bytes);
+
+                Textures.SetTextureParameters();
+            }
+            float tx = (float)x / ((float)cache.TextureData.Width / 64f);
+            float ty = (float)y / ((float)cache.TextureData.Height / 64f);
+            float tw = (float)sz / ((float)cache.TextureData.Width / 64f);
+            float th = (float)sz / ((float)cache.TextureData.Height / 64f);
+            return new TexSpecs(cache.TextureID, tx, ty, tw, th);
+        }
+        private static GroupTextureCache GetGroupCache(CreatureGroup gp) {
+            if (!groupTextures.TryGetValue(gp, out GroupTextureCache? cache)) {
+                cache = new GroupTextureCache();
+                groupTextures.Add(gp, cache);
+            }
+            return cache;
+        }
+        private static TypeTextureCache GetTypeCache(CreatureType tp) {
+            if (!typeTextures.TryGetValue(tp, out TypeTextureCache? cache)) {
+                cache = new TypeTextureCache();
+                typeTextures.Add(tp, cache);
+            }
+            return cache;
+        }
+
         public static void Display(Creature cr, ShaderProgram prog, bool bLabel, bool bStatBars, bool bShowEffects, float fViewHeight, float aspect, Matrix4 viewM) {
             bool bShields = cr.Shields > 0.001d;
-            TexSpecs ts = cr.Type.GetTexture(bShields);
+            TexSpecs ts = GetTexture(cr.Type, bShields);
             GL.BindTexture(TextureTarget.Texture2D, ts.ID);
             GL.Enable(EnableCap.Blend);
             GL.Disable(EnableCap.DepthTest);

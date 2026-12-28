@@ -1,5 +1,4 @@
-﻿using SpaceMercs.Graphics;
-using System.Xml;
+﻿using System.Xml;
 
 namespace SpaceMercs {
     public class CreatureType {
@@ -18,8 +17,6 @@ namespace SpaceMercs {
         public string Description { get; private set; }
         public CreatureGroup Group { get; private set; }
         public bool IsBoss { get; private set; } // Default = false
-        public int TextureID { get; private set; }
-        public int TextureShieldsID { get; private set; }
         public bool Corporeal { get; private set; }
         public bool Interact { get; private set; }  // Can interact with objects? (i.e. open doors) Default = false
         public double MovementCost { get; private set; }
@@ -131,33 +128,6 @@ namespace SpaceMercs {
             Corporeal = (xml.SelectSingleNode("NonCorporeal") is null);
             Interact = (xml.SelectSingleNode("Interact") is not null);
             Group = gp;
-            TextureID = -1;
-            TextureShieldsID = -1;
-        }
-
-        public TexSpecs GetTexture(bool bShields) {
-            TexSpecs? ts = Group.GetTexDetails(TexX, TexY, TexSz);
-            if (ts is not null) return ts.Value;
-            int itexid = -1;
-            if (bShields) {
-                if (TextureShieldsID == -1) GenerateTexture(true);
-                itexid = TextureShieldsID;
-            }
-            else {
-                if (TextureID == -1) GenerateTexture(false);
-                itexid = TextureID;
-            }
-            return new TexSpecs(itexid, 0f, 0f, 1f, 1f);
-        }
-        public void GenerateTexture(bool bShields) {
-            if (bShields) {
-                if (TextureShieldsID != -1) return;
-                TextureShieldsID = Textures.GenerateDefaultCreatureTexture(this, true);
-            }
-            else {
-                if (TextureID != -1) return;
-                TextureID = Textures.GenerateDefaultCreatureTexture(this, false);
-            }
         }
 
         public Weapon? GenerateRandomWeapon(int lev) {
