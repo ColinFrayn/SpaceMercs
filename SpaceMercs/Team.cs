@@ -785,6 +785,59 @@ namespace SpaceMercs {
             return noskill;
         }
 
+        public static double GetUpgradeCost(IEquippable item, double priceMod) => item.UpgradeCost * priceMod;
+        public static double GetUpgradeSuccessChance(IEquippable eq, int skill, int aiboost) {
+            IEquippable newItem = eq switch {
+                Armour ar => new Armour(ar.Type, ar.Material, ar.Level + 1),
+                Weapon wp => new Weapon(wp.Type, wp.Level + 1),
+                _ => throw new Exception("Cannot upgrade this type!")
+            };
+            double ItemLevel = newItem.BuildDiff - 1; // Easier to upgrade to this level than it is to build it anew, hence -1
+            double TotalSkill = skill + aiboost;
+            return Utils.ConstructionChance(ItemLevel, TotalSkill);
+        }
+        public readonly record struct ItemUpgradeResult(IEquippable? NewItem, bool Destroyed, int NewLevel, bool SpendFailed);
+        public ItemUpgradeResult TryUpgradeItem(IEquippable item, double upgradeCost, double successChance) {
+            if (!TrySpend(upgradeCost)) return new ItemUpgradeResult(null, false, item.Level, true);
+            Random rand = new Random();
+            double r = rand.NextDouble() * 100d;
+            int iNewLevel = item.Level;
+            if (r <= successChance) iNewLevel++;
+            else iNewLevel -= (int)Math.Floor((r - successChance) / 15d);
+            IEquippable? newItem = null;
+            if (iNewLevel >= 0) {
+                if (item is Armour) newItem = new Armour(item, iNewLevel);
+                else newItem = new Weapon(item, iNewLevel);
+            }
+            return new ItemUpgradeResult(newItem, iNewLevel < 0, iNewLevel, false);
+        }
+        public static double GetModifySuccessChance(Weapon wp, int skill1, int skill2, int aiboost) {
+            double successChance = 0.75 - 0.05 * (wp.Level * 4 - (skill1 + skill2 + aiboost * 2)) - 0.03 * (wp.BaseType.Requirements?.MinLevel ?? 1);
+            if (successChance > 0.99) successChance = 0.99;
+            if (successChance < 0.0) successChance = 0.0;
+            return successChance;
+        }
+        public static double GetModifyCost(Weapon wp, WeaponMod mod, double priceMod) {
+            return (wp.UnmodifiedCost * mod.CostMod * Math.Sqrt(wp.Type.Shots) + Const.ModificationCost) * priceMod;
+        }
+        public readonly record struct WeaponModifyResult(IEquippable? NewItem, bool Destroyed, int NewLevel, bool Succeeded, bool SpendFailed);
+        public WeaponModifyResult TryModifyWeapon(Weapon weapon, WeaponMod mod, double modifyCost, double successChance) {
+            if (!TrySpend(modifyCost)) return new WeaponModifyResult(null, false, weapon.Level, false, true);
+            Random rand = new Random();
+            double r = rand.NextDouble();
+            if (r <= successChance) {
+                Weapon newItem = new Weapon(weapon);
+                newItem.SetModifier(mod);
+                return new WeaponModifyResult(newItem, false, weapon.Level, true, false);
+            }
+            int iNewLevel = weapon.Level - (int)Math.Floor((r - successChance) / 0.35);
+            IEquippable? damaged = null;
+            if (iNewLevel >= 0) {
+                damaged = new Weapon(weapon, iNewLevel);
+            }
+            return new WeaponModifyResult(damaged, iNewLevel < 0, iNewLevel, false, false);
+        }
+
         public void ShowStatistics(ShowMessageDelegate showMessage) {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("Team Statistics");

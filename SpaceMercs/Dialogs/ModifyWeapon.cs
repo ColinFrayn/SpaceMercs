@@ -57,13 +57,11 @@
             lbDescription.Text = mod.Desc;
 
             // Chance of this modification working and not damaging the weapon
-            SuccessChance = 0.75 - 0.05 * (WeaponToModify.Level * 4 - (Skill1 + Skill2 + AIBoost * 2)) - 0.03 * (WeaponToModify.BaseType.Requirements?.MinLevel ?? 1);
-            if (SuccessChance > 0.99) SuccessChance = 0.99;
-            if (SuccessChance < 0.0) SuccessChance = 0.0;
+            SuccessChance = Team.GetModifySuccessChance(WeaponToModify, Skill1, Skill2, AIBoost);
             lbChance.Text = (SuccessChance * 100.0).ToString("N1") + "%";
 
             // Cost of this modification
-            ModifyCost = (WeaponToModify.UnmodifiedCost * mod.CostMod * Math.Sqrt(WeaponToModify.Type.Shots) + Const.ModificationCost) * PriceMod;
+            ModifyCost = Team.GetModifyCost(WeaponToModify, mod, PriceMod);
             lbCost.Text = ModifyCost.ToString("N2") + "cr";
             btModify.Enabled = (ModifyCost <= PlayerTeam.Cash);
         }
@@ -83,27 +81,22 @@
 
             // Attempt to modify the item
             Modified = true;
-            if (!PlayerTeam.TrySpend(ModifyCost)) return;
+            Team.WeaponModifyResult result = PlayerTeam.TryModifyWeapon(WeaponToModify, mod, ModifyCost, SuccessChance);
+            if (result.SpendFailed) return;
             SoundEffects.PlaySound("CashRegister");
-            Random rand = new Random();
-            double r = rand.NextDouble();
-            if (r <= SuccessChance) {
+            NewItem = result.NewItem;
+            Destroyed = result.Destroyed;
+            if (result.Succeeded) {
                 MessageBox.Show($"Great news! Your {WeaponToModify.Name} has been fitted with a {mod.Name}");
-                NewItem = new Weapon(WeaponToModify);
-                ((Weapon)NewItem).SetModifier(mod);
             }
             else {
-                int iNewLevel = WeaponToModify.Level - (int)Math.Floor((r - SuccessChance) / 0.35);
-                if (iNewLevel >= 0) {
-                    NewItem = new Weapon(WeaponToModify, iNewLevel);
-                }
+                int iNewLevel = result.NewLevel;
                 // Display result
                 if (iNewLevel == WeaponToModify.Level) {
                     MessageBox.Show("Unfortunately the modification has not succeeded. Fortuantely, your " + WeaponToModify.Name + " was not damaged in the process");
                 }
                 else if (iNewLevel < 0) {
                     MessageBox.Show("Unfortunately the upgrade has failed and your " + WeaponToModify.Name + " has been destroyed");
-                    Destroyed = true;
                 }
                 else {
                     MessageBox.Show("Unfortunately the upgrade has failed and your " + WeaponToModify.Name + " has been downgraded to " + Utils.LevelToDescription(iNewLevel));

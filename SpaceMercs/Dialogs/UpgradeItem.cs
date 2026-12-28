@@ -30,17 +30,9 @@
             lbName.Text = item.Name;
             lbQuality.Text = Utils.LevelToDescription(item.Level);
             lbNewQuality.Text = Utils.LevelToDescription(item.Level + 1);
-            // Generate the item
-            IEquippable? newItem = eq switch {
-                Armour ar => new Armour(ar.Type, ar.Material, ar.Level + 1),
-                Weapon wp => new Weapon(wp.Type, wp.Level + 1),
-                _ => throw new Exception("Cannot upgrade this type!")
-            };
-            double ItemLevel = newItem.BuildDiff - 1; // Easier to upgrade to this level than it is to build it anew, hence -1
-            double TotalSkill = skill + aiboost;
-            SuccessChance = Utils.ConstructionChance(ItemLevel, TotalSkill);
+            SuccessChance = Team.GetUpgradeSuccessChance(eq, skill, aiboost);
             lbChance.Text = SuccessChance.ToString("N1") + "%";
-            UpgradeCost = item.UpgradeCost * PriceMod;
+            UpgradeCost = Team.GetUpgradeCost(item, PriceMod);
             lbCost.Text = UpgradeCost.ToString("N2") + "cr";
             if (UpgradeCost > PlayerTeam.Cash || item.Level == Const.MaxItemLevel) btUpgrade.Enabled = false;
         }
@@ -51,17 +43,12 @@
 
             // Attempt to upgrade the item
             Upgraded = true;
-            if (!PlayerTeam.TrySpend(UpgradeCost)) return;
+            Team.ItemUpgradeResult result = PlayerTeam.TryUpgradeItem(item, UpgradeCost, SuccessChance);
+            if (result.SpendFailed) return;
             SoundEffects.PlaySound("CashRegister");
-            Random rand = new Random();
-            double r = rand.NextDouble() * 100d;
-            int iNewLevel = item.Level;
-            if (r <= SuccessChance) iNewLevel++;
-            else iNewLevel -= (int)Math.Floor((r - SuccessChance) / 15d);
-            if (iNewLevel >= 0) {
-                if (item is Armour) NewItem = new Armour(item, iNewLevel);
-                else NewItem = new Weapon(item, iNewLevel);
-            }
+            NewItem = result.NewItem;
+            Destroyed = result.Destroyed;
+            int iNewLevel = result.NewLevel;
 
             // Display result
             if (iNewLevel > item.Level) {
@@ -73,7 +60,6 @@
                 }
                 else if (iNewLevel < 0) {
                     MessageBox.Show("Unfortunately the upgrade has failed and your " + item.Name + " has been destroyed");
-                    Destroyed = true;
                 }
                 else {
                     MessageBox.Show("Unfortunately the upgrade has failed and your " + item.Name + " has been downgraded to " + Utils.LevelToDescription(iNewLevel));
